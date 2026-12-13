@@ -11,6 +11,7 @@ export type ChatMessage = {
 
 type ChatProps = {
   messages: ChatMessage[];
+  onEditMessage: (messageId: number, content: string) => void;
 };
 
 type ChatSession = {
@@ -68,7 +69,7 @@ function createSession(messages: ChatMessage[], id = crypto.randomUUID()): ChatS
   };
 }
 
-export default function Chat({ messages }: ChatProps) {
+export default function Chat({ messages, onEditMessage }: ChatProps) {
   const [displayMessages, setDisplayMessages] = useState<ChatMessage[]>(messages);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [hasSavedChat, setHasSavedChat] = useState(false);
@@ -118,16 +119,8 @@ export default function Chat({ messages }: ChatProps) {
       setSessions(loadedSessions);
       setHasPreviousChat(loadedSessions.length > 0);
 
-      if (currentRaw) {
-        const parsed: unknown = JSON.parse(currentRaw);
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isChatMessage)) {
-          setDisplayMessages(parsed);
-          setHasSavedChat(parsed.length > 1);
-          modeRef.current = "continued";
-          const matching = loadedSessions.find((session) => JSON.stringify(session.messages) === JSON.stringify(parsed));
-          activeSessionIdRef.current = matching?.id ?? null;
-        }
-      }
+      // Start a clean conversation whenever the app is opened.
+      // Older conversations are migrated above and remain in CHAT HISTORY.
 
       // Legacy storage is migration-only. Keeping it around can resurrect a deleted chat.
       window.localStorage.removeItem(LAST_CHAT_KEY);
@@ -283,7 +276,12 @@ export default function Chat({ messages }: ChatProps) {
 
       <section className="chat">
         {displayMessages.map((message) => (
-          <Message key={message.id} role={message.role} content={message.content} />
+          <Message key={message.id} id={message.id} role={message.role} content={message.content} onEdit={message.role === "user" ? (content) => {
+            const index = displayMessages.findIndex((item) => item.id === message.id);
+            if (index < 0) return;
+            setDisplayMessages((current) => [...current.slice(0, index), { ...current[index], content }]);
+            onEditMessage(message.id, content);
+          } : undefined} />
         ))}
       </section>
 
