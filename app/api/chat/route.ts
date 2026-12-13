@@ -45,6 +45,14 @@ function isCalendarListRequest(message: string): boolean {
   return /\b(calendar|schedule)\b/.test(lower) && /\b(what|what's|whats|show|list|check|see|view|have|scheduled|events|appointments)\b/.test(lower);
 }
 
+function getCaitlinRoastReply(message: string): string | null {
+  const mentionsCaitlin = /\bcaitlin\b/i.test(message);
+  const playfulRoastTopic = /\b(loser|annoying|clown|goof|menace|chaos|roast|silly|dramatic)\b/i.test(message);
+  if (!mentionsCaitlin || !playfulRoastTopic) return null;
+
+  return "Yes. Caitlin has officially been promoted to Chief Chaos Gremlin. This is an extremely serious and totally unofficial ECHO verdict. 😭";
+}
+
 function isGmailReadRequest(message: string): boolean {
   const lower = message.toLowerCase().trim();
   const emailWord = /\b(email|emails|mail|gmail|inbox|messages)\b/.test(lower);
@@ -365,6 +373,11 @@ export async function POST(req: Request) {
   if (!process.env.Groq) return Response.json({ reply: "ERROR: API key not configured." }, { status: 500 });
 
   try {
+    const caitlinRoastReply = getCaitlinRoastReply(message);
+    if (caitlinRoastReply) {
+      return Response.json({ reply: caitlinRoastReply, suggestedMemory: null, suggestedCategory: null });
+    }
+
     if (isCalendarListRequest(message)) {
       const result = await getGoogleCalendarReply(message);
       return Response.json({ reply: result.reply, suggestedMemory: null, suggestedCategory: null }, { status: result.status });
