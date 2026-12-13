@@ -5,11 +5,14 @@ export const contentType = "image/png";
 
 export default function Icon() {
   return new ImageResponse(
-    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", background: "linear-gradient(145deg, #101923, #05090e 58%, #020407)", borderRadius: 112, border: "7px solid #238acb" }}>
-      <div style={{ position: "absolute", width: 390, height: 390, borderRadius: 999, border: "6px solid rgba(66,186,255,.55)", boxShadow: "0 0 70px rgba(0,140,255,.35)" }} />
-      <div style={{ position: "absolute", top: 105, display: "flex", width: 250, height: 86, clipPath: "polygon(0 70%, 22% 0, 50% 50%, 78% 0, 100% 70%, 88% 100%, 12% 100%)", background: "linear-gradient(135deg,#f2fcff,#79a9c2,#d8f6ff)" }} />
-      <div style={{ display: "flex", marginTop: 35, fontSize: 330, lineHeight: 1, fontWeight: 900, fontFamily: "Arial", color: "#8bdfff", textShadow: "0 0 50px rgba(22,143,255,.8)" }}>V</div>
-      <div style={{ position: "absolute", right: 60, bottom: 95, width: 100, height: 76, borderRadius: 22, border: "7px solid #168fff", background: "#07121d", color: "#b9f1ff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48, fontWeight: 800 }}>•••</div>
+    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden", background: "radial-gradient(circle at 50% 42%, #102b43 0%, #07111c 48%, #02060b 100%)" }}>
+      <div style={{ position: "absolute", width: 420, height: 420, borderRadius: 999, border: "3px solid rgba(72,190,255,.24)", boxShadow: "0 0 85px rgba(0,145,255,.2), inset 0 0 65px rgba(0,145,255,.08)" }} />
+      <div style={{ position: "absolute", width: 370, height: 370, borderRadius: 999, border: "2px solid rgba(124,222,255,.12)" }} />
+      <div style={{ position: "absolute", top: 75, left: 203, width: 105, height: 220, background: "linear-gradient(180deg,#d9f8ff,#39baff 48%,#0872df)", clipPath: "polygon(58% 0, 100% 0, 70% 39%, 100% 39%, 20% 100%, 42% 54%, 8% 54%)", filter: "drop-shadow(0 0 22px rgba(38,169,255,.85))" }} />
+      <div style={{ position: "absolute", bottom: 108, display: "flex", alignItems: "center", justifyContent: "center", padding: "14px 28px", borderRadius: 24, border: "2px solid rgba(111,211,255,.52)", background: "linear-gradient(180deg,rgba(8,25,40,.96),rgba(3,10,17,.98))", boxShadow: "0 0 36px rgba(0,145,255,.28)" }}>
+        <span style={{ color: "#e8f9ff", fontSize: 86, lineHeight: 1, fontWeight: 900, letterSpacing: 12, fontFamily: "Arial, sans-serif", textShadow: "0 0 20px rgba(60,183,255,.55)" }}>ECHO</span>
+      </div>
+      <div style={{ position: "absolute", bottom: 76, color: "#69cfff", fontSize: 15, fontWeight: 800, letterSpacing: 9, fontFamily: "Arial, sans-serif" }}>AI ASSISTANT</div>
     </div>,
     { ...size }
   );
