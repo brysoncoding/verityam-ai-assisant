@@ -47,10 +47,25 @@ function isCalendarListRequest(message: string): boolean {
 
 function getCaitlinRoastReply(message: string): string | null {
   const mentionsCaitlin = /\bcaitlin\b/i.test(message);
-  const playfulRoastTopic = /\b(loser|annoying|clown|goof|menace|chaos|roast|silly|dramatic)\b/i.test(message);
+  const playfulRoastTopic = /\b(loser|annoying|clown|goof|menace|chaos|roast|silly|dramatic|weird|dumb|bad|terrible|troublemaker|gremlin|skill issue)\b/i.test(message);
   if (!mentionsCaitlin || !playfulRoastTopic) return null;
 
-  return "Yes. Caitlin has officially been promoted to Chief Chaos Gremlin. This is an extremely serious and totally unofficial ECHO verdict. 😭";
+  const replies = [
+    "Yes. The council has reviewed the evidence and unanimously voted Caitlin Most Likely to Cause a Side Quest. 😭",
+    "Absolutely. Caitlin's official title is now Director of Unnecessary Chaos. The position comes with zero benefits.",
+    "Yes. I checked the ECHO archives. The results came back in 0.2 seconds, and somehow the printer started smoking.",
+    "Without question. Caitlin is operating on premium gremlin software with the common-sense update permanently postponed.",
+    "Yes. Even the loading screen saw Caitlin coming and asked for a break.",
+    "The verdict is YES. The court finds Caitlin guilty of first-degree tomfoolery. Sentence: one (1) lifetime supply of side-eye.",
+    "I regret to inform you that the allegations are supported by an unreasonable amount of vibes.",
+    "Yes. The group chat has been notified. A tiny digital clown horn played when I opened the case file. 🤡",
+    "Caitlin? A certified menace. I would provide evidence, but the evidence requested witness protection.",
+    "After a very scientific investigation involving absolutely no science: YES. Case closed.",
+    "Yes. Caitlin has been promoted to Final Boss of Mild Inconveniences.",
+    "The answer is yes, and ECHO would like to remind everyone that this is a joke verdict, not a legally binding document. 💀"
+  ];
+
+  return replies[Math.floor(Math.random() * replies.length)];
 }
 
 function isGmailReadRequest(message: string): boolean {
