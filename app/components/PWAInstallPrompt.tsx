@@ -78,6 +78,12 @@ export default function PWAInstallPrompt() {
   }, []);
 
   useEffect(() => {
+    const showInstallHelp = () => setShowInstructions(true);
+    window.addEventListener("echo:show-install-help", showInstallHelp);
+    return () => window.removeEventListener("echo:show-install-help", showInstallHelp);
+  }, []);
+
+  useEffect(() => {
     const originalFetch = window.fetch.bind(window);
 
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
