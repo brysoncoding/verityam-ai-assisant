@@ -1,8 +1,12 @@
 "use client";
 
+import { useState } from "react";
+
 type MessageProps = {
+  id: number;
   role: "user" | "assistant";
   content: string;
+  onEdit?: (content: string) => void;
 };
 
 type Block =
@@ -189,7 +193,9 @@ function renderInline(text: string) {
   });
 }
 
-export default function Message({ role, content }: MessageProps) {
+export default function Message({ id, role, content, onEdit }: MessageProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(content);
   if (!content || !content.trim()) return null;
   const blocks = parseBlocks(content);
   const hasSources = /(^|\n)#{2,3}\s+Sources checked/i.test(content);
@@ -197,6 +203,16 @@ export default function Message({ role, content }: MessageProps) {
   return (
     <article className={`message ${role === "user" ? "user" : "ai"}`}>
       <div className="messageLabel"><span className="labelDot" />{role === "user" ? "YOU" : "ECHO"}</div>
+      {editing ? (
+        <div className="editMessage">
+          <textarea aria-label="Edit your message" value={draft} onChange={(event) => setDraft(event.target.value)} autoFocus />
+          <div className="editActions">
+            <button type="button" onClick={() => { setDraft(content); setEditing(false); }}>CANCEL</button>
+            <button type="button" className="saveEdit" disabled={!draft.trim() || draft.trim() === content.trim()} onClick={() => { const next = draft.trim(); if (next) { onEdit?.(next); setEditing(false); } }}>SAVE & RESEND</button>
+          </div>
+        </div>
+      ) : (
+        <>
       <div className={`messageContent${hasSources ? " hasSources" : ""}`}>
         {blocks.map((block, index) => {
           if (block.type === "heading") return <h3 key={index}>{renderInline(block.text)}</h3>;
@@ -210,7 +226,19 @@ export default function Message({ role, content }: MessageProps) {
           return <p key={index}>{renderInline(block.text)}</p>;
         })}
       </div>
+      {role === "user" && onEdit && <div className="messageActions"><button type="button" onClick={() => { setDraft(content); setEditing(true); }}>✎ EDIT MESSAGE</button></div>}
+        </>
+      )}
       <style jsx>{`
+        .messageActions{position:relative;z-index:2;display:flex;justify-content:flex-end;margin-top:10px}
+        .messageActions button,.editActions button{border:1px solid rgba(142,216,255,.16);border-radius:8px;background:rgba(5,13,18,.55);color:#8edcff;padding:7px 10px;font:inherit;font-size:9px;font-weight:800;letter-spacing:.08em;cursor:pointer}
+        .messageActions button:hover,.editActions button:hover{border-color:rgba(142,216,255,.4);background:rgba(98,207,255,.08)}
+        .editMessage{position:relative;z-index:2}
+        .editMessage textarea{display:block;width:100%;min-height:90px;resize:vertical;padding:11px;border:1px solid rgba(142,216,255,.2);border-radius:10px;background:rgba(2,8,12,.75);color:#e9fbff;font:inherit;font-size:14px;line-height:1.5;outline:none}
+        .editMessage textarea:focus{border-color:rgba(98,207,255,.55);box-shadow:0 0 0 3px rgba(98,207,255,.07)}
+        .editActions{display:flex;justify-content:flex-end;gap:8px;margin-top:9px}
+        .editActions .saveEdit{border-color:rgba(98,207,255,.32);background:rgba(98,207,255,.1);color:#bdefff}
+        .editActions button:disabled{opacity:.4;cursor:not-allowed}
         .message{position:relative;max-width:min(88%,820px);margin:0 0 18px;padding:18px 20px;border:1px solid rgba(142,216,255,.12);border-radius:20px;box-shadow:0 12px 34px rgba(0,0,0,.16);overflow:hidden}
         .message::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,rgba(126,220,255,.025),transparent 45%)}
         .messageLabel{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:9px;font-weight:800;letter-spacing:.2em;color:#82dcff}
