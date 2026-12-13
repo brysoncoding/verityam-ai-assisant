@@ -1,1 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><radialGradient id="ball" cx="32%" cy="24%" r="78%"><stop offset="0" stop-color="#dff8ff"/><stop offset=".12" stop-color="#75d9ff"/><stop offset=".4" stop-color="#168cff"/><stop offset=".7" stop-color="#0751c7"/><stop offset="1" stop-color="#032b78"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="18"/></filter></defs><rect width="512" height="512" rx="112" fill="#050607"/><circle cx="256" cy="256" r="190" fill="#46b4ff" opacity=".2" filter="url(#glow)"/><circle cx="256" cy="256" r="150" fill="url(#ball)" stroke="#96e6ff" stroke-width="8"/><ellipse cx="220" cy="205" rx="36" ry="18" transform="rotate(-28 220 205)" fill="#ebfcff" opacity=".7"/><ellipse cx="216" cy="260" rx="10" ry="15" fill="#e9fbff"/><ellipse cx="296" cy="260" rx="10" ry="15" fill="#e9fbff"/><path d="M215 302 Q256 330 297 302" fill="none" stroke="#e9fbff" stroke-width="7" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101923"/>
+      <stop offset=".55" stop-color="#05090e"/>
+      <stop offset="1" stop-color="#020407"/>
+    </linearGradient>
+    <linearGradient id="blue" x1=".12" y1="0" x2=".86" y2="1">
+      <stop offset="0" stop-color="#d9f8ff"/>
+      <stop offset=".22" stop-color="#79ddff"/>
+      <stop offset=".58" stop-color="#168fff"/>
+      <stop offset="1" stop-color="#0750b8"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2fcff"/>
+      <stop offset=".35" stop-color="#9bb9c9"/>
+      <stop offset=".72" stop-color="#47718c"/>
+      <stop offset="1" stop-color="#d8f6ff"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="15"/>
+    </filter>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="252" r="178" fill="#087fe8" opacity=".16" filter="url(#glow)"/>
+  <circle cx="256" cy="252" r="166" fill="none" stroke="#42baff" stroke-width="2" opacity=".18"/>
+  <ellipse cx="256" cy="255" rx="184" ry="92" transform="rotate(-34 256 255)" fill="none" stroke="#54caff" stroke-width="7" opacity=".55"/>
+  <ellipse cx="256" cy="255" rx="184" ry="92" transform="rotate(-34 256 255)" fill="none" stroke="#9ceaff" stroke-width="17" opacity=".22" filter="url(#softGlow)"/>
+  <path d="M166 153 L202 111 L256 145 L310 111 L346 153 L329 179 L183 179 Z" fill="url(#steel)" stroke="#d8f7ff" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M202 119 L214 151 L256 145 L298 151 L310 119" fill="none" stroke="#ffffff" stroke-width="5" opacity=".7"/>
+  <path d="M157 190 L250 397 L355 190 L303 190 L254 302 L207 190 Z" fill="url(#steel)" stroke="#d6f4ff" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M254 302 L282 363 L355 190" fill="none" stroke="#ffffff" stroke-width="5" opacity=".5"/>
+  <path d="M350 314 L393 314 Q408 314 408 329 L408 357 Q408 372 393 372 L376 372 L358 390 L358 372 L350 372 Q335 372 335 357 L335 329 Q335 314 350 314 Z" fill="#07121d" stroke="url(#blue)" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="358" cy="343" r="5" fill="#9deaff"/>
+  <circle cx="373" cy="343" r="5" fill="#9deaff"/>
+  <circle cx="388" cy="343" r="5" fill="#9deaff"/>
+  <path d="M126 276 L151 239 L174 259 L151 286 L169 306 L146 329 L112 297 Z" fill="url(#blue)" opacity=".95"/>
+  <path d="M128 276 L151 239 L174 259" fill="none" stroke="#e1faff" stroke-width="4" opacity=".8"/>
+  <circle cx="374" cy="133" r="7" fill="#b9f1ff"/>
+  <circle cx="374" cy="133" r="18" fill="#38baff" opacity=".3" filter="url(#softGlow)"/>
+</svg>
