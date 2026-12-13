@@ -51,7 +51,7 @@ function cleanTextForSpeech(text: string): string {
 export default function PWAInstallPrompt() {
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
 
   useEffect(() => {
     const standalone = window.matchMedia("(display-mode: standalone)").matches ||
@@ -154,33 +154,70 @@ export default function PWAInstallPrompt() {
     };
   }, []);
 
-  if (installed || dismissed || !installEvent) return null;
+  if (installed) return null;
 
   async function install() {
-    if (!installEvent) return;
-    await installEvent.prompt();
-    const choice = await installEvent.userChoice;
-    if (choice.outcome === "accepted") setInstalled(true);
-    setInstallEvent(null);
+    if (installEvent) {
+      await installEvent.prompt();
+      const choice = await installEvent.userChoice;
+      if (choice.outcome === "accepted") setInstalled(true);
+      setInstallEvent(null);
+      return;
+    }
+    setShowInstructions(true);
   }
 
+  const isIOS = typeof navigator !== "undefined" &&
+    (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
   return (
-    <aside className="pwaInstallPrompt" aria-label="Install ECHO">
-      <div className="pwaInstallIcon">E</div>
-      <div className="pwaInstallCopy">
-        <strong>INSTALL ECHO</strong>
-        <span>Add ECHO to your phone or computer for an app-like experience.</span>
-      </div>
-      <button type="button" className="pwaInstallButton" onClick={install}>INSTALL</button>
-      <button type="button" className="pwaInstallDismiss" onClick={() => setDismissed(true)} aria-label="Dismiss install prompt">×</button>
+    <>
+      <button type="button" className="pwaInstallFloating" onClick={install} aria-label="Add ECHO to Home Screen">
+        <span className="installGlyph">＋</span>
+        <span>ADD TO HOME SCREEN</span>
+      </button>
+      {showInstructions && (
+        <div className="installOverlay" role="presentation" onClick={() => setShowInstructions(false)}>
+          <section className="installDialog" role="dialog" aria-modal="true" aria-labelledby="installTitle" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="installClose" onClick={() => setShowInstructions(false)} aria-label="Close">×</button>
+            <div className="installDialogIcon">E</div>
+            <h2 id="installTitle">ADD ECHO TO YOUR HOME SCREEN</h2>
+            {isIOS ? (
+              <ol>
+                <li>Open this page in <strong>Safari</strong>.</li>
+                <li>Tap the <strong>Share</strong> button (the square with the arrow).</li>
+                <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+                <li>Tap <strong>Add</strong> in the top-right corner.</li>
+              </ol>
+            ) : (
+              <ol>
+                <li>Open your browser menu (usually <strong>⋮</strong> or <strong>Share</strong>).</li>
+                <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                <li>Confirm the install prompt.</li>
+              </ol>
+            )}
+            {isIOS && <p className="installNote">If you don't see that option, make sure this page is open in Safari rather than inside another app.</p>}
+            <button type="button" className="installDone" onClick={() => setShowInstructions(false)}>GOT IT</button>
+          </section>
+        </div>
+      )}
       <style jsx>{`
-        .pwaInstallPrompt{position:fixed;left:16px;right:16px;bottom:16px;z-index:9000;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid rgba(98,207,255,.24);border-radius:14px;background:rgba(5,10,13,.96);box-shadow:0 18px 45px rgba(0,0,0,.42);backdrop-filter:blur(12px)}
-        .pwaInstallIcon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:1px solid rgba(98,207,255,.28);border-radius:10px;color:#e9fbff;font-weight:900;font-size:18px;box-shadow:0 0 18px rgba(98,207,255,.1)}
-        .pwaInstallCopy{min-width:0;display:flex;flex-direction:column;gap:3px}.pwaInstallCopy strong{color:#e9fbff;font-size:11px;letter-spacing:.12em}.pwaInstallCopy span{color:rgba(210,235,245,.62);font-size:11px;line-height:1.35}
-        .pwaInstallButton{margin-left:auto;border:1px solid rgba(98,207,255,.36);border-radius:9px;background:rgba(20,70,90,.35);color:#dff9ff;padding:9px 13px;font:inherit;font-size:10px;font-weight:800;letter-spacing:.1em;cursor:pointer}.pwaInstallButton:hover{background:rgba(30,95,120,.45)}
-        .pwaInstallDismiss{border:0;background:transparent;color:rgba(210,235,245,.55);font-size:20px;cursor:pointer;padding:4px}.pwaInstallDismiss:hover{color:#e9fbff}
-        @media(max-width:600px){.pwaInstallPrompt{left:10px;right:10px;bottom:10px;align-items:flex-start}.pwaInstallCopy span{font-size:10px}.pwaInstallButton{align-self:center;padding:8px 10px}}
+        .pwaInstallFloating{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:9000;display:flex;align-items:center;gap:8px;padding:12px 15px;border:1px solid rgba(98,207,255,.38);border-radius:999px;background:linear-gradient(135deg,rgba(13,42,59,.98),rgba(4,12,19,.98));color:#e9fbff;box-shadow:0 8px 28px rgba(0,0,0,.38),0 0 22px rgba(45,171,255,.14);font:inherit;font-size:10px;font-weight:900;letter-spacing:.1em;cursor:pointer}
+        .pwaInstallFloating:hover{border-color:rgba(130,225,255,.75);transform:translateY(-1px)}
+        .installGlyph{font-size:17px;line-height:10px;color:#7edcff}
+        .installOverlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(0,4,8,.76);backdrop-filter:blur(8px)}
+        .installDialog{position:relative;width:min(100%,390px);padding:26px 23px 22px;border:1px solid rgba(98,207,255,.28);border-radius:22px;background:linear-gradient(145deg,#0b1720,#05090e 70%);box-shadow:0 24px 80px rgba(0,0,0,.55);color:#e9fbff}
+        .installClose{position:absolute;top:12px;right:14px;border:0;background:transparent;color:#9ab4c0;font-size:25px;cursor:pointer}
+        .installDialogIcon{width:48px;height:48px;display:grid;place-items:center;margin-bottom:17px;border:1px solid rgba(98,207,255,.35);border-radius:14px;background:rgba(45,171,255,.1);color:#dff9ff;font-size:24px;font-weight:900;box-shadow:0 0 24px rgba(45,171,255,.13)}
+        .installDialog h2{margin:0 28px 18px 0;font-size:15px;line-height:1.4;letter-spacing:.09em}
+        .installDialog ol{margin:0;padding-left:21px;color:rgba(220,240,248,.8);font-size:13px;line-height:1.65}
+        .installDialog li{padding-left:4px;margin:0 0 8px}
+        .installDialog strong{color:#8cddff}
+        .installNote{margin:14px 0 0;color:rgba(190,220,232,.58);font-size:11px;line-height:1.5}
+        .installDone{width:100%;margin-top:20px;padding:12px;border:1px solid rgba(98,207,255,.35);border-radius:11px;background:rgba(20,80,110,.38);color:#e9fbff;font:inherit;font-size:10px;font-weight:900;letter-spacing:.14em;cursor:pointer}
+        @media(max-width:600px){.pwaInstallFloating{right:10px;bottom:calc(12px + env(safe-area-inset-bottom));padding:11px 13px;font-size:9px}}
       `}</style>
-    </aside>
+    </>
   );
 }
