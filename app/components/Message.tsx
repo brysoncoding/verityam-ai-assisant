@@ -230,7 +230,8 @@ export default function Message({ role, content, onEdit }: MessageProps) {
       )}
       <style jsx>{`
         .messageActions{position:relative;z-index:2;display:flex;justify-content:flex-end;margin-top:10px}
-        .messageActions button,.editActions button{border:1px solid rgba(142,216,255,.16);border-radius:8px;background:rgba(5,13,18,.55);color:#8edcff;padding:7px 10px;font:inherit;font-size:9px;font-weight:800;letter-spacing:.08em;cursor:pointer}
+        .messageActions button{border:1px solid rgba(142,216,255,.13);border-radius:7px;background:rgba(5,13,18,.42);color:#8edcff;padding:4px 7px;font:inherit;font-size:8px;font-weight:750;letter-spacing:.06em;cursor:pointer;opacity:.82}
+        .editActions button{border:1px solid rgba(142,216,255,.16);border-radius:8px;background:rgba(5,13,18,.55);color:#8edcff;padding:7px 10px;font:inherit;font-size:9px;font-weight:800;letter-spacing:.08em;cursor:pointer}
         .messageActions button:hover,.editActions button:hover{border-color:rgba(142,216,255,.4);background:rgba(98,207,255,.08)}
         .editMessage{position:relative;z-index:2}
         .editMessage textarea{display:block;width:100%;min-height:90px;resize:vertical;padding:11px;border:1px solid rgba(142,216,255,.2);border-radius:10px;background:rgba(2,8,12,.75);color:#e9fbff;font:inherit;font-size:14px;line-height:1.5;outline:none}
