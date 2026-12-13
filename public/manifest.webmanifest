@@ -10,10 +10,16 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "/echo-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-icon",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "shortcuts": [
@@ -24,9 +30,9 @@
       "url": "/?voice=1",
       "icons": [
         {
-          "src": "/echo-icon.svg",
-          "sizes": "any",
-          "type": "image/svg+xml"
+          "src": "/icon",
+          "sizes": "512x512",
+          "type": "image/png"
         }
       ]
     }
