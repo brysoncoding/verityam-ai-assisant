@@ -9,6 +9,10 @@ export const metadata: Metadata = {
   description: "ECHO Assistant is a personal AI workspace.",
   applicationName: "ECHO Assistant",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icon", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: "/apple-icon", type: "image/png", sizes: "180x180" }],
+  },
   appleWebApp: { capable: true, title: "ECHO Assistant", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
