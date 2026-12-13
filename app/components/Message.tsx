@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 type MessageProps = {
-  id: number;
   role: "user" | "assistant";
   content: string;
   onEdit?: (content: string) => void;
@@ -193,7 +192,7 @@ function renderInline(text: string) {
   });
 }
 
-export default function Message({ id, role, content, onEdit }: MessageProps) {
+export default function Message({ role, content, onEdit }: MessageProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(content);
   if (!content || !content.trim()) return null;
