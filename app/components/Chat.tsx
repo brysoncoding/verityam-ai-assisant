@@ -276,7 +276,7 @@ export default function Chat({ messages, onEditMessage }: ChatProps) {
 
       <section className="chat">
         {displayMessages.map((message) => (
-          <Message key={message.id} id={message.id} role={message.role} content={message.content} onEdit={message.role === "user" ? (content) => {
+          <Message key={message.id} role={message.role} content={message.content} onEdit={message.role === "user" ? (content) => {
             const index = displayMessages.findIndex((item) => item.id === message.id);
             if (index < 0) return;
             setDisplayMessages((current) => [...current.slice(0, index), { ...current[index], content }]);
