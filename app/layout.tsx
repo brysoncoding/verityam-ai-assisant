@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   applicationName: "ECHO Assistant",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [{ url: "/echo-app-icon?v=4", type: "image/png", sizes: "512x512" }],
-    apple: [{ url: "/echo-apple-icon?v=4", type: "image/png", sizes: "180x180" }],
+    icon: [{ url: "/echo-app-icon.png", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: "/echo-apple-icon.png", type: "image/png", sizes: "180x180" }],
   },
   appleWebApp: { capable: true, title: "ECHO Assistant", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
