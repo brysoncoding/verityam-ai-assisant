@@ -28,7 +28,6 @@ export async function GET() {
         <text x="256" y="295" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="91" fontWeight="900" letterSpacing="7" fill="url(#steel)" stroke="#142d40" strokeWidth="2" paintOrder="stroke">ECHO</text>
       </svg>
     </div>,
-    { width: 512, height: 512 },
-    { headers: { "Cache-Control": "public, max-age=0, must-revalidate" } }
+    { width: 512, height: 512, headers: { "Cache-Control": "public, max-age=0, must-revalidate" } }
   );
 }
