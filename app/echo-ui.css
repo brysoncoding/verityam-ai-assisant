@@ -74,13 +74,9 @@ body {
   box-shadow: 0 0 0 4px rgba(70,190,255,.06), 0 0 28px rgba(70,190,255,.08);
   outline: none;
 }
-.micButton,
 .sendButton { min-height: 52px; border-radius: 17px; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, opacity .16s ease; }
-.micButton:hover,
 .sendButton:hover { transform: translateY(-1px); }
-.micButton:active,
 .sendButton:active { transform: translateY(0) scale(.98); }
-.micButton { width: 52px; background: rgba(15,23,30,.96); }
 .sendButton { min-width: 94px; padding: 13px 22px; background: linear-gradient(135deg,#a6e8ff,#65cdf7); box-shadow: 0 8px 24px rgba(70,190,255,.14); }
 .sendButton:hover { box-shadow: 0 10px 30px rgba(70,190,255,.22); }
 
@@ -149,7 +145,6 @@ body {
   .chatSidebarButton { min-height: 62px; }
   .chatSidebarButton strong { font-size: 9px; }
   .inputBar { padding: 8px; }
-  .micButton { width: 48px; }
   .sendButton { min-width: 70px; }
   .settingsPage { padding: 14px 10px 28px; }
   .settingsPage::before {
