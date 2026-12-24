@@ -1,7 +1,7 @@
 {
   "name": "ECHO Assistant",
   "short_name": "ECHO",
-  "description": "ECHO Assistant is a personal AI workspace for conversations, chat history, voice commands, memory, and supported Google tools such as Gmail and Calendar.",
+  "description": "ECHO Assistant is a personal AI workspace for conversations, chat history, memory, and supported Google tools such as Gmail and Calendar.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -22,19 +22,5 @@
       "purpose": "any"
     }
   ],
-  "shortcuts": [
-    {
-      "name": "ECHO Voice Assistant",
-      "short_name": "Voice ECHO",
-      "description": "Open ECHO ready for voice commands",
-      "url": "/?voice=1",
-      "icons": [
-        {
-          "src": "/echo-app-icon.png",
-          "sizes": "512x512",
-          "type": "image/png"
-        }
-      ]
-    }
-  ]
+
 }
