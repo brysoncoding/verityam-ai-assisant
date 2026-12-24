@@ -37,7 +37,7 @@ export default function DownloadPage() {
         <div className="orb" aria-hidden="true"><span>E</span></div>
         <p className="eyebrow">ECHO ASSISTANT • PERSONAL AI</p>
         <h1>Your assistant.<br /><span>Ready when you are.</span></h1>
-        <p className="lead">ECHO Assistant is a personal AI workspace for conversations, chat history, voice commands, memory, and supported Google tools such as Gmail and Calendar. Use ECHO in your browser or install it as a web app.</p>
+        <p className="lead">ECHO Assistant is a personal AI workspace for conversations, chat history, memory, and supported Google tools such as Gmail and Calendar. Use ECHO in your browser or install it as a web app.</p>
         <div className="actions"><Link href="/" className="primaryButton">GO TO ECHO</Link>{!installed && installEvent && <button type="button" className="secondaryButton" onClick={installECHO}>INSTALL ECHO</button>}</div>
         {installed && <p className="installedNote">✓ ECHO Assistant is installed on this device.</p>}
         {!installEvent && !installed && <p className="installHint">Supported browsers may show <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</p>}
@@ -46,10 +46,9 @@ export default function DownloadPage() {
       <section id="features" className="features" aria-label="ECHO Assistant features">
         <article><span>01</span><h2>CONVERSATIONS</h2><p>ECHO keeps recent conversation context so follow-up questions feel like part of the same conversation.</p></article>
         <article><span>02</span><h2>GOOGLE TOOLS</h2><p>With your permission, ECHO can work with supported Google services such as Gmail and Calendar.</p></article>
-        <article><span>03</span><h2>VOICE CONTROL</h2><p>Tap ECHO to speak a command. The microphone isn't kept running in the background.</p></article>
         <article><span>04</span><h2>CHAT HISTORY</h2><p>Continue previous conversations instead of starting from zero every time you open ECHO.</p></article>
         <article><span>05</span><h2>INSTALLABLE</h2><p>Install ECHO Assistant from a supported browser and launch it from your phone or desktop like a web app.</p></article>
-        <article><span>06</span><h2>ONE WORKSPACE</h2><p>Chat, memory, voice, system controls, and connected-service permissions are organized in one ECHO experience.</p></article>
+        <article><span>06</span><h2>ONE WORKSPACE</h2><p>Chat, memory, system controls, and connected-service permissions are organized in one ECHO experience.</p></article>
       </section>
 
       <section id="install" className="installSection">
