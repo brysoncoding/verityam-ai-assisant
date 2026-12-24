@@ -39,10 +39,6 @@ export default function BootScreen({
             AI CONNECTION READY
           </div>
 
-          <div>
-            <span className="statusDot" />
-            VOICE INTERFACE READY
-          </div>
         </div>
 
         <button
