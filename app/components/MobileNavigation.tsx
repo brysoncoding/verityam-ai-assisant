@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-type MobileTab = "CHAT" | "MEMORY" | "VOICE" | "SYSTEM" | "SETTINGS";
+type MobileTab = "CHAT" | "MEMORY" | "SYSTEM" | "SETTINGS";
 const tabs: { id: MobileTab; icon: string; label: string; description: string }[] = [
   { id: "CHAT", icon: "💬", label: "CHAT", description: "Return to ECHO" },
   { id: "MEMORY", icon: "🧠", label: "MEMORY", description: "Manage saved context" },
-  { id: "VOICE", icon: "🔊", label: "VOICE", description: "Speech controls" },
   { id: "SYSTEM", icon: "⚡", label: "SYSTEM", description: "Core status" },
   { id: "SETTINGS", icon: "⚙️", label: "SETTINGS", description: "Accounts & permissions" },
 ];
