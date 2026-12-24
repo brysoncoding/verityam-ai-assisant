@@ -22,7 +22,7 @@ export default function Home() {
   const [message,setMessage]=useState(""); const [thinking,setThinking]=useState(false); const [started,setStarted]=useState(false); const [activeTab,setActiveTab]=useState<Tab>("CHAT"); const [hubOpen,setHubOpen]=useState(false); const [memoryInput,setMemoryInput]=useState(""); const [memories,setMemories]=useState<Memory[]>([]); const [showAboutEcho,setShowAboutEcho]=useState(false);
   const [messages,setMessages]=useState<ChatMessage[]>([{id:1,role:"assistant",content:"Welcome. I am ECHO. How can I help you today?"}]);
 
-  useEffect(()=>{const savedVoice=localStorage.getItem("echo-voice-enabled");const savedVoiceName=localStorage.getItem("echo-voice-name");const savedMemories=localStorage.getItem(MEMORY_KEY);const savedFloatingAssistant=localStorage.getItem(FLOATING_ASSISTANT_KEY);if(savedVoice!==null)setVoiceEnabled(savedVoice==="true");if(savedVoiceName)setVoiceName(savedVoiceName);if(savedFloatingAssistant!==null)setFloatingAssistantEnabled(savedFloatingAssistant==="true");if(savedMemories){try{const parsed=JSON.parse(savedMemories);if(Array.isArray(parsed))setMemories(parsed.map((memory)=>({...memory,category:CATEGORIES.includes(memory.category)?memory.category:"OTHER"})));}catch{localStorage.removeItem(MEMORY_KEY);}}const loadVoices=()=>{const available=window.speechSynthesis.getVoices();setVoices(available);if(!savedVoiceName&&available.length>0)setVoiceName(available[0].name);};loadVoices();window.speechSynthesis.onvoiceschanged=loadVoices;return()=>{window.speechSynthesis.cancel();window.speechSynthesis.onvoiceschanged=null;};},[]);
+  useEffect(()=>{const savedMemories=localStorage.getItem(MEMORY_KEY);if(savedMemories){try{const parsed=JSON.parse(savedMemories);if(Array.isArray(parsed))setMemories(parsed.map((memory)=>({...memory,category:CATEGORIES.includes(memory.category)?memory.category:"OTHER"})));}catch{localStorage.removeItem(MEMORY_KEY);}}},[]);
   useEffect(()=>{const applyTab=(value:string)=>{const normalized=value.replace(/^#/,"").toUpperCase() as Tab;if(["CHAT","MEMORY","SYSTEM","SETTINGS"].includes(normalized)){setActiveTab(normalized);setShowAboutEcho(false);setHubOpen(false);}};const handleHash=()=>applyTab(window.location.hash);const handleNavigate=(event:Event)=>{const detail=(event as CustomEvent<{tab?:string}>).detail;if(detail?.tab)applyTab(detail.tab);};handleHash();window.addEventListener("hashchange",handleHash);window.addEventListener("echo:navigate",handleNavigate);return()=>{window.removeEventListener("hashchange",handleHash);window.removeEventListener("echo:navigate",handleNavigate);};},[]);
   function persistMemories(next:Memory[]){setMemories(next);localStorage.setItem(MEMORY_KEY,JSON.stringify(next));}
   function addMemory(text:string=memoryInput,category:MemoryCategory="OTHER"){const trimmedText=text.trim();if(!trimmedText)return false;const normalize=(value:string)=>value.toLowerCase().replace(/[.!?,]/g,"").replace(/\s+/g," ").trim();if(memories.some((memory)=>normalize(memory.text)===normalize(trimmedText))){setMemoryInput("");return false;}persistMemories([{id:Date.now(),text:trimmedText,category,createdAt:new Date().toISOString()},...memories]);setMemoryInput("");return true;}
@@ -39,10 +39,10 @@ export default function Home() {
       if(!response.ok)throw new Error(data.reply||"Unable to process request");
       if(data.suggestedMemory&&typeof data.suggestedMemory==="string"){const category:MemoryCategory=CATEGORIES.includes(data.suggestedCategory)?data.suggestedCategory:"OTHER";addMemory(data.suggestedMemory,category);}
       setMessages((prev)=>[...prev,{id:Date.now()+1,role:"assistant",content:data.reply}]);
-      setThinking(false);speak(data.reply);
+      setThinking(false);
     }catch(error){
       const errorMessage=error instanceof Error?error.message:"Unable to process request";
-      setThinking(false);setSpeaking(false);
+      setThinking(false);
       setMessages((prev)=>[...prev,{id:Date.now()+1,role:"assistant",content:`ERROR: ${errorMessage}`}]);
     }
   }
