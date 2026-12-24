@@ -6,7 +6,7 @@ export default function PrivacyPage() {
       <p><strong>Last updated: August 10, 2026</strong></p>
       <p>This page explains, at a high level, how the ECHO web application handles information. ECHO is an evolving project, so this notice may be updated as features change.</p>
       <h2>Information you provide</h2>
-      <p>When you use ECHO, you may provide messages, voice input, preferences, and information you choose to save as conversation memory. ECHO uses this information to provide the features you request.</p>
+      <p>When you use ECHO, you may provide messages, preferences, and information you choose to save as conversation memory. ECHO uses this information to provide the features you request.</p>
       <h2>Google services</h2>
       <p>If you connect Google services, ECHO requests only the Google permissions presented during authorization. Depending on the permissions you approve, ECHO may access Gmail or Calendar information and may create Calendar events on your behalf when you ask it to. You can disconnect your Google account from ECHO Settings and manage authorization through Google.</p>
       <h2>Authentication and security</h2>
