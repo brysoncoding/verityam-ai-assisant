@@ -1,0 +1,35 @@
+{
+  "name": "echo-assistant-linux",
+  "version": "1.0.0",
+  "description": "ECHO Assistant desktop app for Linux",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage deb"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "ai.verityam.echo",
+    "productName": "ECHO Assistant",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "../public/echo-app-icon.png",
+      "artifactName": "ECHO-Assistant-${version}-${arch}.${ext}"
+    }
+  }
+}
