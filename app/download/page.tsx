@@ -38,7 +38,7 @@ export default function DownloadPage() {
         <p className="eyebrow">ECHO ASSISTANT • PERSONAL AI</p>
         <h1>Your assistant.<br /><span>Ready when you are.</span></h1>
         <p className="lead">ECHO Assistant is a personal AI workspace for conversations, chat history, memory, and supported Google tools such as Gmail and Calendar. Use ECHO in your browser or install it as a web app.</p>
-        <div className="actions"><Link href="/" className="primaryButton">GO TO ECHO</Link>{!installed && installEvent && <button type="button" className="secondaryButton" onClick={installECHO}>INSTALL ECHO</button>}</div>
+        <div className="actions"><Link href="/" className="primaryButton">GO TO ECHO</Link><Link href="/download/linux" className="secondaryButton">LINUX APP</Link>{!installed && installEvent && <button type="button" className="secondaryButton" onClick={installECHO}>INSTALL ECHO</button>}</div>
         {installed && <p className="installedNote">✓ ECHO Assistant is installed on this device.</p>}
         {!installEvent && !installed && <p className="installHint">Supported browsers may show <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</p>}
       </section>
