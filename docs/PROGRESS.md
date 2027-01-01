@@ -82,4 +82,8 @@ Project owners can upload, preview, download and remove UTF-8 text files. Postgr
 
 The production build and repeat migration check passed. Disposable PostgreSQL and Moto verified size and format limits, same-account project boundaries, concurrent upload replay, exact download bytes, deletion and cleanup of abandoned uploads without touching live files. Chromium verified preview and confirmed removal; desktop and narrow layouts were inspected. A real private bucket, scheduled cleanup and backup/restore verification remain for staging.
 
-Next: offline sync and live account chat. Editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Conversation write receipts
+
+Each accepted conversation change records its write ID and payload fingerprint in the same transaction. A retry still succeeds if a later write has already advanced the conversation. Reusing that ID for different content returns a conflict. The old server returned 409 for the delayed retry; the new migration, production build and two-account suite passed with the same input.
+
+Next: wire the browser's pending message queue into the account library, then add live account replies. Editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

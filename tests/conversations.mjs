@@ -69,6 +69,11 @@ assert.equal((await change({ revision: 2, writeId: randomUUID(), append: [reply]
 const racers = await Promise.all(["Tides", "Currents"].map((title) => change({ revision: 2, writeId: randomUUID(), title, saved: true, pinned: true })));
 assert.deepEqual(racers.map(({ status }) => status).sort(), [200, 409]);
 const winner = (await racers.find(({ ok }) => ok).json()).conversation.title;
+const delayed = await change(append);
+assert.equal(delayed.status, 200, "a delayed retry still succeeds after a newer change");
+assert.equal((await delayed.json()).conversation.revision, 3);
+assert.equal((await change({ ...append, revision: 3, append: [{ ...reply, id: randomUUID() }] })).status, 409,
+  "a previous write ID cannot authorize a different update at the current revision");
 const exported = await request(`${detail}?export=json`, { cookie: alice });
 assert.equal(exported.headers.get("cache-control"), "no-store");
 const saved = (await exported.json()).conversation;

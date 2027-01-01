@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { accountRequest, maxBodyBytes, noStore, privateJson as json, readJson, safeText } from "../../../lib/account-request";
 
@@ -165,15 +166,17 @@ async function handle(request: Request, segments: string[] | undefined) {
   const parsed = patchBody.safeParse(input);
   if (!parsed.success) return json({ error: "Invalid conversation change." }, 400);
   const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId } = parsed.data;
-  const { rows: [changed] } = await database.query(`UPDATE echo_conversation AS c SET
+  const digest = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
+  const { rows: [changed] } = await database.query(`WITH changed AS (UPDATE echo_conversation AS c SET
     title = COALESCE($5, title), state = COALESCE($6, state),
     pinned = COALESCE($7, pinned), saved = COALESCE($8, saved),
     project_id = CASE WHEN $10 THEN $11::uuid ELSE project_id END,
     messages = messages || COALESCE($9::jsonb, '[]'::jsonb),
     deleted_at = CASE WHEN $6 = 'deleted' THEN COALESCE(deleted_at, CURRENT_TIMESTAMP)
       WHEN $6 IS NOT NULL THEN NULL ELSE deleted_at END,
-    revision = revision + 1, last_write_id = $4, updated_at = CURRENT_TIMESTAMP
-    WHERE owner_id = $1 AND id = $2 AND revision = $3 AND last_write_id IS DISTINCT FROM $4
+    revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+    WHERE owner_id = $1 AND id = $2 AND revision = $3 AND NOT EXISTS (
+      SELECT 1 FROM echo_conversation_write AS receipt WHERE receipt.owner_id = $1 AND receipt.conversation_id = $2 AND receipt.write_id = $4)
       AND (state <> 'deleted' OR $6 = 'active')
       AND (NOT $10 OR (root_id IS NULL AND ($11::uuid IS NULL OR EXISTS (
         SELECT 1 FROM echo_project AS project WHERE project.owner_id = c.owner_id AND project.id = $11))))
@@ -182,17 +185,29 @@ async function handle(request: Request, segments: string[] | undefined) {
         AND octet_length((messages || $9)::text) <= 2 * 1024 * 1024
         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(c.messages) AS old
           JOIN jsonb_array_elements($9) AS incoming ON lower(old->>'id') = lower(incoming->>'id'))))
-    RETURNING ${summary}`,
+    RETURNING ${summary}
+  ), recorded AS (
+    INSERT INTO echo_conversation_write (owner_id, conversation_id, write_id, base_revision, payload_digest)
+    SELECT $1, $2, $4, $3, $12 FROM changed RETURNING write_id
+  ) SELECT changed.* FROM changed CROSS JOIN recorded`,
   [owner, id, revision, writeId, newTitle ?? null, newState ?? null, pinned ?? null, saved ?? null,
-    append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null]);
+    append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null, digest]).catch((error: unknown) => {
+    // A concurrent reuse can claim the receipt while this statement waits on the conversation row.
+    // PostgreSQL rolls back both changes on a duplicate receipt; resolve against the committed receipt below.
+    if (error instanceof Error && "constraint" in error && error.constraint === "echo_conversation_write_pkey") return { rows: [] };
+    throw error;
+  });
   if (changed) return json({ conversation: changed });
 
   const { rows: [current] } = await database.query(`SELECT ${summary},
-    COALESCE(last_write_id = $3, false) AS replay FROM echo_conversation WHERE owner_id = $1 AND id = $2`,
-  [owner, id, writeId]);
+    (SELECT payload_digest = $4 AND base_revision = $5 FROM echo_conversation_write
+      WHERE owner_id = $1 AND conversation_id = $2 AND write_id = $3) AS replay
+    FROM echo_conversation WHERE owner_id = $1 AND id = $2`,
+  [owner, id, writeId, digest, revision]);
   if (!current) return json({ error: "Conversation not found." }, 404);
   const { replay, ...conversation } = current;
-  if (replay && conversation.revision === revision + 1) return json({ conversation });
+  if (replay) return json({ conversation });
+  if (replay === false) return json({ error: "This write ID belongs to a different change.", revision: conversation.revision }, 409);
   return json({ error: conversation.revision === revision ? "This change cannot be applied." : "Conversation changed. Reload before retrying.",
     revision: conversation.revision }, 409);
 }
