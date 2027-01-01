@@ -5,13 +5,14 @@ import { readLocalChats, type ChatSession } from "../lib/local-chats";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 import Memories, { type MemoryRef } from "./Memories";
+import ProjectLookupActivity from "./ProjectLookupActivity";
 import Projects, { type ProjectSummary } from "./Projects";
 import ReplyContext, { defaultContext } from "./ReplyContext";
 import { useConversationOutbox } from "./useConversationOutbox";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
-type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string;
+type Conversation = Summary & { replyProjectId: string | null; messages: { id: string; role: "user" | "assistant"; content: string;
   generatedBy?: { provider: string; model: string };
   sources?: { projectId: string; fileId: string; name: string }[] }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
@@ -42,10 +43,13 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const [reply, setReply] = useState<{ model: string; text: string } | null>(null);
   const [memories, setMemories] = useState<{ key: string; selected: MemoryRef[] } | null>(null);
   const [context, setContext] = useState<{ key: string; selection: typeof defaultContext } | null>(null);
+  const [fileLookup, setFileLookup] = useState<{ key: string; projectId: string } | null>(null);
   const lastMessage = opened?.messages.at(-1);
   const replyScope = opened && lastMessage?.role === "user" ? `${opened.id}:${lastMessage.id}` : "";
   const selectedMemories = memories?.key === replyScope ? memories.selected : [];
   const contextSelection = context?.key === replyScope ? context.selection : defaultContext;
+  const replyProject = projects.find(({ id }) => id === opened?.replyProjectId);
+  const fileProjectId = fileLookup?.key === replyScope && fileLookup.projectId === replyProject?.id ? fileLookup.projectId : undefined;
   const replyAbort = useRef<AbortController | null>(null);
   const replyKey = useRef<{ messageId: string; replyId: string } | null>(null);
   const openWhenSaved = useRef<string | null>(null);
@@ -219,7 +223,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       const response = await fetch(`/api/conversation-reply/${opened.id}`, {
         method: "POST", signal: controller.signal, headers: { "X-Echo-Account": accountId, "Content-Type": "application/json" },
         body: JSON.stringify({ revision: opened.revision, ...replyKey.current, choice, providers: selectedModel.providers,
-          memories: selectedMemories, ...contextSelection, taskNote: contextSelection.taskNote.toWellFormed() }),
+          memories: selectedMemories, ...contextSelection, taskNote: contextSelection.taskNote.toWellFormed(), fileProjectId }),
       });
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
         const result = await response.json().catch(() => null);
@@ -247,6 +251,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       }
       setMemories(null);
       setContext(null);
+      setFileLookup(null);
       setNotice("Reply saved.");
     } catch (failure) {
       if (controller.signal.aborted) setNotice("Stopped the reply. Your message is still saved.");
@@ -488,6 +493,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
             </form>}
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
+        <ProjectLookupActivity key={opened.id} conversationId={opened.id} online={online} refresh={refresh} request={request} />
         {opened.state === "active" && <Memories key={`${opened.id}:${opened.projectId ?? ""}`} conversationId={opened.id}
           online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
           onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
@@ -504,6 +510,10 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           </select></label>
           <p>Generating a reply shares the chosen chat context and relevant project context with {selectedModel.providers[0]}.
             {selectedModel.providers[1] ? ` If it fails before replying, Echo may send the same context to ${selectedModel.providers[1]}.` : " This selection won’t switch providers."}</p>
+          {replyProject && <label><input type="checkbox" checked={Boolean(fileProjectId)} disabled={busy || !online}
+            onChange={(event) => setFileLookup(event.target.checked ? { key: replyScope, projectId: replyProject.id } : null)} />
+            {` Search files in ${replyProject.name} and share matching excerpts with the reply provider`}
+          </label>}
           {selectedMemories.length > 0 && <div className={library.actions}>
             <span>{selectedMemories.length} saved {selectedMemories.length === 1 ? "memory" : "memories"} selected for this reply.</span>
             <button type="button" className={styles.textLink} disabled={busy} onClick={() => setMemories(null)}>Clear memory selection</button>

@@ -339,10 +339,20 @@ if (process.env.ECHO_TEST_PROJECT_FILES === "1") {
       assert.equal((await request(`${root}/${chat}`, { method: "PATCH", cookie: alice,
         body: { projectId, revision: 1, writeId: randomUUID() } })).status, 200);
       const replyId = randomUUID();
+      const lookupInput = { revision: 2, messageId: message.id, replyId, choice: "groq-reasoning", providers: ["Groq"] };
+      const activity = `${root}/${chat}/activity`;
+      assert.equal((await request(`${root}/${chat}`, { cookie: alice }).then((result) => result.json())).conversation.replyProjectId, projectId);
+      assert.equal((await request(`/api/conversation-reply/${chat}`, { method: "POST", cookie: alice,
+        body: { ...lookupInput, fileProjectId: sibling } })).status, 409);
+      assert.deepEqual((await (await request(activity, { cookie: alice })).json()).lookups, []);
       const reply = await request(`/api/conversation-reply/${chat}`, { method: "POST", cookie: alice,
-        body: { revision: 2, messageId: message.id, replyId, choice: "groq-reasoning", providers: ["Groq"] } });
+        body: { ...lookupInput, fileProjectId: projectId } });
       assert.equal(reply.status, 200);
       assert.match(await reply.text(), /correct source excerpt/);
+      assert.equal((await request(activity, { cookie: bob })).status, 404);
+      const { lookups } = await (await request(activity, { cookie: alice })).json();
+      assert.deepEqual(lookups.map(({ projectName, matches }) => ({ projectName, matches })), [{ projectName: project.name, matches: 1 }]);
+      assert.deepEqual(Object.keys(lookups[0]).sort(), ["createdAt", "id", "matches", "projectName"]);
       const forkId = randomUUID();
       assert.equal((await request(`${root}/${chat}/fork`, { method: "POST", cookie: alice,
         body: { id: forkId, revision: 3, through: replyId } })).status, 201);

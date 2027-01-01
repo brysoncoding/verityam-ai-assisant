@@ -13,6 +13,7 @@ const inputSchema = z.strictObject({ revision: z.number().int().min(1).max(21474
     .refine((items) => new Set(items.map(({ id }) => id.toLowerCase())).size === items.length),
   excluded: z.array(z.uuid()).max(500).default([]), recalled: z.array(z.uuid()).max(4).default([]),
   taskNote: z.string().trim().max(1200).refine(safeText).default(""),
+  fileProjectId: z.uuid().optional(),
 });
 type Message = { id: string; role: "user" | "assistant"; content: string };
 
@@ -26,7 +27,7 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
   if (body instanceof Response) return body;
   const parsed = inputSchema.safeParse(body.input);
   if (!parsed.success) return json({ error: "Invalid reply request." }, 400);
-  const { revision, messageId, replyId, choice, providers, memories, excluded, recalled, taskNote } = parsed.data;
+  const { revision, messageId, replyId, choice, providers, memories, excluded, recalled, taskNote, fileProjectId } = parsed.data;
   const { rows: [chat] } = await database.query(`SELECT chat.messages, chat.revision, chat.state,
       root.state AS "rootState", root.project_id AS "projectId", project.instructions
     FROM echo_conversation AS chat
@@ -60,6 +61,9 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
   if (route.length !== providers.length || route.some(({ provider }, index) => provider !== providers[index])) {
     return json({ error: "Available reply providers changed. Reload to review them before sending." }, 409);
   }
+  if (fileProjectId && fileProjectId.toLowerCase() !== chat.projectId) {
+    return json({ error: "The selected file lookup isn’t in this chat’s current project." }, 409);
+  }
 
   const { rows: remembered } = memories.length ? await database.query<{ content: string }>(`SELECT memory.content
     FROM jsonb_to_recordset($4::jsonb) AS selected(id uuid, revision int)
@@ -76,17 +80,23 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
     WHERE "rateLimit"."lastRequest" <= $2::bigint - 60000 OR "rateLimit".count < 8 RETURNING count`, [`echo-reply:${owner}`, minute]);
   if (!allowance.rowCount) return json({ error: "Too many reply requests. Try again in a minute." }, 429);
 
-  const { rows: passages } = chat.projectId ? await database.query<{ projectId: string; fileId: string; name: string; content: string }>(`WITH terms AS (
+  const { rows: passages } = fileProjectId ? await database.query<{ projectId: string; fileId: string; name: string; content: string }>(`WITH terms AS (
       SELECT string_agg(quote_literal(term), ' | ')::tsquery AS query FROM (
         SELECT unnest(tsvector_to_array(to_tsvector('english', $3))) AS term LIMIT 16
       ) AS lexemes
-    ) SELECT file.project_id AS "projectId", file.id AS "fileId", file.name, match.content
-    FROM echo_project_file AS file CROSS JOIN terms CROSS JOIN LATERAL (
-      SELECT chunk.content, ts_rank_cd(chunk.terms, terms.query) AS rank FROM echo_project_file_chunk AS chunk
-      WHERE chunk.owner_id = file.owner_id AND chunk.project_id = file.project_id AND chunk.file_id = file.id AND chunk.terms @@ terms.query
-      ORDER BY rank DESC, chunk.position LIMIT 1
-    ) AS match WHERE file.owner_id = $1 AND file.project_id = $2 AND file.ready
-    ORDER BY match.rank DESC, file.id LIMIT 3`, [owner, chat.projectId, messages.at(-1)!.content.slice(0, 1200).toWellFormed()]) : { rows: [] };
+    ), passages AS (
+      SELECT file.project_id AS "projectId", file.id AS "fileId", file.name, match.content, match.rank
+      FROM echo_project_file AS file CROSS JOIN terms CROSS JOIN LATERAL (
+        SELECT chunk.content, ts_rank_cd(chunk.terms, terms.query) AS rank FROM echo_project_file_chunk AS chunk
+        WHERE chunk.owner_id = file.owner_id AND chunk.project_id = file.project_id AND chunk.file_id = file.id AND chunk.terms @@ terms.query
+        ORDER BY rank DESC, chunk.position LIMIT 1
+      ) AS match WHERE file.owner_id = $1 AND file.project_id = $2 AND file.ready
+      ORDER BY match.rank DESC, file.id LIMIT 3
+    ), logged AS (
+      INSERT INTO echo_project_lookup (owner_id, project_id, conversation_id, reply_id, matches)
+      SELECT $1, $2, $4, $5, count(*) FROM passages
+    ) SELECT "projectId", "fileId", name, content FROM passages ORDER BY rank DESC, "fileId"`,
+    [owner, fileProjectId, messages.at(-1)!.content.slice(0, 1200).toWellFormed(), id, replyId]) : { rows: [] };
   const sources = passages.map(({ projectId, fileId, name }) => ({ projectId, fileId, name }));
   const contextMessages = selectedTurns.map(({ role, content }) => ({ role, content }));
   const abort = new AbortController();

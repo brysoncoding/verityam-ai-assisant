@@ -58,7 +58,7 @@ async function handle(request: Request, segments: string[] | undefined) {
   const id = segments?.[0];
   const operation = segments?.[1];
   if (segments && (!z.uuid().safeParse(id).success || segments.length > 2 || (operation &&
-    !(reading && operation === "branches") && !(method === "POST" && (operation === "fork" || operation === "promote"))))) {
+    !(reading && (operation === "branches" || operation === "activity")) && !(method === "POST" && (operation === "fork" || operation === "promote"))))) {
     return json({ error: "Conversation not found." }, 404);
   }
 
@@ -82,6 +82,12 @@ async function handle(request: Request, segments: string[] | undefined) {
     const { rows: [conversation] } = await database.query(`SELECT ${summary}${operation ? "" : ", messages"}
       FROM echo_conversation WHERE owner_id = $1 AND id = $2`, [owner, id]);
     if (!conversation) return json({ error: "Conversation not found." }, 404);
+    if (operation === "activity") {
+      const { rows } = await database.query(`SELECT lookup.id, lookup.matches, lookup.created_at AS "createdAt", project.name AS "projectName"
+        FROM echo_project_lookup AS lookup JOIN echo_project AS project ON project.owner_id = lookup.owner_id AND project.id = lookup.project_id
+        WHERE lookup.owner_id = $1 AND lookup.conversation_id = $2 ORDER BY lookup.created_at DESC, lookup.id DESC LIMIT 20`, [owner, id]);
+      return json({ lookups: rows });
+    }
     if (operation === "branches") {
       const page = listQuery.shape.offset.safeParse(url.searchParams.get("offset") ?? 0);
       if (!page.success) return json({ error: "Invalid branch page." }, 400);
@@ -91,7 +97,11 @@ async function handle(request: Request, segments: string[] | undefined) {
       return json({ branches: rows.slice(0, 50), nextOffset: rows.length > 50 ? page.data + 50 : null });
     }
     const format = url.searchParams.get("export");
-    if (format === null) return json({ conversation });
+    if (format === null) {
+      const { rows: [rootChat] } = conversation.rootId ? await database.query(`SELECT project_id AS "projectId"
+        FROM echo_conversation WHERE owner_id = $1 AND id = $2`, [owner, conversation.rootId]) : { rows: [conversation] };
+      return json({ conversation: { ...conversation, replyProjectId: rootChat?.projectId ?? null } });
+    }
     if (format === "json") return Response.json({ conversation }, {
       headers: { ...noStore, "Content-Disposition": `attachment; filename="echo-${id}.json"` },
     });

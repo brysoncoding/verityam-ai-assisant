@@ -128,4 +128,10 @@ Before generating, people can see which chat turns Echo will send, exclude an ea
 
 The production build and full account HTTP suite passed. The local provider saw the exact 24-turn selection in transcript order, including an explicitly recalled oldest turn and no excluded turn. Chromium exercised the same selection and note, then confirmed the saved transcript still contained the excluded turn and did not contain the task note.
 
-Next: scoped tools and voice. Generated summaries and automatic memory still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Project file tool permission
+
+Project file search starts off for each reply. A person can authorize it for the named project; the server rejects a project the current root doesn’t belong to. Tool activity records the scoped search and the number of matches, even when no excerpts matched. It stores no query text or excerpts. Existing reply source links still identify files shared with the model.
+
+The production build, repeat migration, and HTTP suite passed, including lookup isolation, the exact source excerpt, activity access and metadata. Chromium verified opt-in, a zero-match activity entry at narrow width, and no activity when a separate chat left lookup off. Legacy Gmail, Calendar and shell tools remain unavailable to account replies.
+
+Next: on-device voice. Generated summaries, automatic memory and additional tools still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
