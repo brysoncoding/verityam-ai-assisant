@@ -225,6 +225,37 @@ if (process.env.ECHO_TEST_PROJECT_FILES === "1") {
   assert.equal((await request(projects, { method: "POST", cookie: alice, body: { id: sibling, name: "Sibling project" } })).status, 201);
   assert.equal((await request(`/api/project-files/${sibling}/${fileId}`, { cookie: alice })).status, 404);
   assert.equal((await request(file, { cookie: bob })).status, 404);
+  if (process.env.ECHO_TEST_INDEX_FILES === "1") {
+    const siblingFile = `/api/project-files/${sibling}/${randomUUID()}`;
+    assert.equal((await upload(Buffer.from("Salinity measurements in the western basin."), { path: siblingFile, filename: "Basin.txt" })).status, 201);
+    const search = (project, q, cookie = alice) => request(`/api/project-files/${project}?${new URLSearchParams({ q })}`, { cookie });
+    assert.deepEqual((await (await search(projectId, "salinity")).json()).files, []);
+    assert.match(process.env.DATABASE_URL ?? "", /^postgresql:\/\/[^@]+@localhost:\d+\/echo_[a-z_]+_test\?/);
+    assert.match(process.env.ECHO_FILES_ENDPOINT ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
+    execFileSync(process.execPath, ["scripts/index-project-files.mjs"]);
+    const results = (await (await search(projectId, "salinity")).json()).files;
+    assert.deepEqual(results.map(({ id }) => id), [fileId]);
+    assert.match(results[0].excerpt, /East station.*\r?\nSalinity: 31‰/);
+    assert.deepEqual((await (await search(sibling, "salinity")).json()).files.map(({ name }) => name), ["Basin.txt"]);
+    assert.equal((await search(projectId, "salinity", bob)).status, 404);
+    if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
+      const chat = randomUUID();
+      const message = { id: randomUUID(), role: "user", content: "Salinity fixture source check" };
+      assert.equal((await request(root, { method: "POST", cookie: alice, body: { id: chat, messages: [message] } })).status, 201);
+      assert.equal((await request(`${root}/${chat}`, { method: "PATCH", cookie: alice,
+        body: { projectId, revision: 1, writeId: randomUUID() } })).status, 200);
+      const replyId = randomUUID();
+      const reply = await request(`/api/conversation-reply/${chat}`, { method: "POST", cookie: alice,
+        body: { revision: 2, messageId: message.id, replyId } });
+      assert.equal(reply.status, 200);
+      assert.match(await reply.text(), /correct source excerpt/);
+      const forkId = randomUUID();
+      assert.equal((await request(`${root}/${chat}/fork`, { method: "POST", cookie: alice,
+        body: { id: forkId, revision: 3, through: replyId } })).status, 201);
+      assert.deepEqual((await branch(forkId)).messages[1].sources, [{ projectId, fileId, name }]);
+    }
+    assert.equal((await request(siblingFile, { method: "DELETE", cookie: alice })).status, 204);
+  }
   assert.equal((await request(file, { method: "DELETE", cookie: bob })).status, 404);
   const downloaded = await request(file, { cookie: alice });
   assert.equal(downloaded.status, 200);

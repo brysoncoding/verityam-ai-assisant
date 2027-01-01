@@ -23,9 +23,18 @@ export async function GET(request: Request, context: RouteContext<"/api/project-
   if (!objectStorage) return unavailable();
 
   if (reading && !id) {
-    const { rows } = await database.query(`SELECT ${summary} FROM echo_project_file WHERE owner_id = $1 AND project_id = $2 AND ready
-      ORDER BY created_at DESC, id DESC`, scope);
-    return json({ files: rows });
+    const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+    if (q.length > 160 || !safeText(q)) return json({ error: "Invalid file search." }, 400);
+    const { rows } = await database.query(`SELECT ${summary}, indexed_at AS "indexedAt",
+      CASE WHEN $3 = '' THEN NULL ELSE (
+        SELECT chunk.content FROM echo_project_file_chunk AS chunk
+        CROSS JOIN websearch_to_tsquery('english', $3) AS query
+        WHERE chunk.owner_id = file.owner_id AND chunk.project_id = file.project_id AND chunk.file_id = file.id AND chunk.terms @@ query
+        ORDER BY ts_rank_cd(chunk.terms, query) DESC, chunk.position LIMIT 1
+      ) END AS excerpt
+      FROM echo_project_file AS file WHERE owner_id = $1 AND project_id = $2 AND ready
+      ORDER BY created_at DESC, id DESC`, [...scope, q]);
+    return json({ files: q ? rows.filter((file) => file.excerpt !== null || file.name.toLowerCase().includes(q.toLowerCase())) : rows });
   }
   if (!id) return notFound();
   const key = [...scope, id];

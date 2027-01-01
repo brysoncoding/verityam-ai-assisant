@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "db:migrate": "node-pg-migrate up --envPath .env.local",
-    "files:cleanup": "node --env-file-if-exists=.env.local scripts/cleanup-project-files.mjs"
+    "files:cleanup": "node --env-file-if-exists=.env.local scripts/cleanup-project-files.mjs",
+    "files:index": "node --env-file-if-exists=.env.local scripts/index-project-files.mjs"
   },
   "dependencies": {
     "@ai-sdk/groq": "latest",

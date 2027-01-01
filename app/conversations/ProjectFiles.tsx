@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 
-type ProjectFile = { id: string; name: string; byteLength: number };
+type ProjectFile = { id: string; name: string; byteLength: number; indexedAt: string | null; excerpt: string | null };
 
 export default function ProjectFiles({ projectId, accountId }: { projectId: string; accountId: string }) {
   const base = `/api/project-files/${projectId}`;
@@ -15,12 +15,14 @@ export default function ProjectFiles({ projectId, accountId }: { projectId: stri
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ file: ProjectFile; text: string; clipped: boolean } | null>(null);
+  const [search, setSearch] = useState("");
+  const [terms, setTerms] = useState("");
   const [refresh, setRefresh] = useState(0);
   const uploadId = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(base, { signal: controller.signal, headers: { "X-Echo-Account": accountId } }).then(async (response) => {
+    fetch(`${base}?${new URLSearchParams({ q: terms })}`, { signal: controller.signal, headers: { "X-Echo-Account": accountId } }).then(async (response) => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       if (!controller.signal.aborted) setFiles(data.files);
@@ -28,7 +30,7 @@ export default function ProjectFiles({ projectId, accountId }: { projectId: stri
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Couldn’t load project files.");
     });
     return () => controller.abort();
-  }, [accountId, base, refresh]);
+  }, [accountId, base, refresh, terms]);
 
   async function act(action: string, path: string, init: RequestInit, onSuccess: (response: Response) => Promise<void> | void) {
     setBusy(action);
@@ -56,6 +58,8 @@ export default function ProjectFiles({ projectId, accountId }: { projectId: stri
     }, async (response) => {
       const { file } = await response.json() as { file: ProjectFile };
       setFiles((previous) => [file, ...(previous ?? []).filter(({ id }) => id !== file.id)]);
+      setSearch("");
+      setTerms("");
       uploadId.current = null;
       setChoice(null);
       form.reset();
@@ -65,7 +69,7 @@ export default function ProjectFiles({ projectId, accountId }: { projectId: stri
 
   return <section className={`${styles.section} ${library.projectFiles}`} aria-label="Project files">
     <h3>Project files</h3>
-    <p>Upload UTF-8 text, Markdown, CSV or JSON up to 2 MiB. Files stay in this project and aren’t sent to a model yet.</p>
+    <p>Upload UTF-8 text, Markdown, CSV or JSON up to 2 MiB. When you request a reply in this project, Echo can send relevant excerpts to the model.</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {busy && <p role="status">{busy}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -78,9 +82,17 @@ export default function ProjectFiles({ projectId, accountId }: { projectId: stri
         }} /></label>
         <button className={styles.primary} type="submit" disabled={Boolean(busy) || !choice}>Upload file</button>
       </form>
-      {!files.length && <p>No files in this project yet.</p>}
+      {(files.length > 0 || terms) && <form className={styles.form} onSubmit={(event) => {
+        event.preventDefault(); setError(""); setTerms(search.trim()); setRefresh((value) => value + 1);
+      }}>
+        <label>Find files by name or text<input type="search" maxLength={160} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <button className={styles.secondary} type="submit" disabled={Boolean(busy)}>Search files</button>
+      </form>}
+      {!files.length && <p>{terms ? "No files match yet. New uploads may still be processing." : "No files in this project yet."}</p>}
       <ul className={library.projectFileList}>{files.map((file) => <li key={file.id}>
         <p><strong>{file.name}</strong> · {file.byteLength < 1024 ? `${file.byteLength} B` : `${Math.round(file.byteLength / 1024)} KiB`}</p>
+        {file.excerpt && <p className={library.fileExcerpt}>{file.excerpt}</p>}
+        {!file.indexedAt && <p>File text is waiting to be indexed.</p>}
         <div className={library.actions}>
           <button className={styles.secondary} type="button" disabled={Boolean(busy)} onClick={() => void act("Loading preview…", `${base}/${file.id}`, {}, async (response) => {
             const content = await response.text();

@@ -21,7 +21,9 @@ createServer(async (request, response) => {
     send({ role: "assistant", content: "Fixture reply: " });
     await delay(message.includes("pause fixture") ? 5500 : 350);
     if (response.destroyed) return;
-    send({ content: system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions." });
+    send({ content: message.includes("fixture source check")
+      ? (system.includes("Salinity: 31‰") && !system.includes("western basin") ? "correct source excerpt." : "wrong source excerpt.")
+      : (system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions.") });
     send({}, "stop");
     response.end("data: [DONE]\n\n");
   } catch {

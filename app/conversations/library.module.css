@@ -29,6 +29,7 @@
 .projectFileList { list-style: none; display: grid; gap: 12px; }
 .projectFileList li { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #314a5b; border-radius: 9px; }
 .projectFiles h3, .filePreview { overflow-wrap: anywhere; }
+.fileExcerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .filePreview { white-space: pre-wrap; overflow: auto; max-height: 16rem; padding: 12px; background: #0a131c; border-radius: 9px; }
 
 @media (max-width: 720px) {

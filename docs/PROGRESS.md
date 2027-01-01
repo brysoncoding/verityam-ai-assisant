@@ -98,4 +98,10 @@ Account replies stream through a separate, tool-free model path. Only an explici
 
 The production build and HTTP suite passed with a loopback Groq-compatible fixture. The suite checked concurrent account scope, project instructions inherited by branches, duplicate replies, cancellation and provider failure. Chromium verified edit and regeneration forks, the model label, saved replies and stopping. Live model verification still needs an approved staging credential.
 
-Next: index project files off the request path, then connect scoped source retrieval to replies. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Searchable project sources
+
+A maintenance worker now indexes uploaded text in PostgreSQL. File search matches names and indexed contents. Explicit reply requests can use up to three matching excerpts from the conversation’s own project, including inherited branch context. Replies record which files were supplied, and transcript links use the existing permission-checked download route. User-supplied conversation imports and appends cannot add source metadata.
+
+The migration and repeat run passed. Two project files with the same search term returned distinct results, and the local provider received only its project’s excerpt. A fork preserved the source reference. Chromium verified search matches, no matches, text preview, removal and the source link, including the narrow file layout. Production file workers and live provider testing remain unconfigured.
+
+Next: export the account library, then continue model routing, scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

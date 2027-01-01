@@ -9,7 +9,8 @@ import { useConversationOutbox } from "./useConversationOutbox";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
-type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string }[] };
+type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string;
+  sources?: { projectId: string; fileId: string; name: string }[] }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
 
 export default function Library({ accountId }: { accountId: string }) {
@@ -446,6 +447,11 @@ export default function Library({ accountId }: { accountId: string }) {
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
           {opened.messages.map((message, index) => <li key={message.id}>
             <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
+            {!!message.sources?.length && <div className={library.actions} aria-label="Project files provided with this reply">
+              <span className={styles.eyebrow}>Project sources</span>
+              {message.sources.map(({ projectId, fileId, name }) => <a key={fileId} className={styles.textLink} download={name}
+                href={`/api/project-files/${projectId}/${fileId}`}>{name}</a>)}
+            </div>}
             {opened.state === "active" && <div className={library.actions}>
               <button type="button" className={styles.textLink} disabled={busy || !online}
                 aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>

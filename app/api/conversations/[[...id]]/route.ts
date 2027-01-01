@@ -13,6 +13,9 @@ const message = z.strictObject({
 });
 const transcript = z.array(message).max(500).refine((messages) =>
   new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
+const storedTranscript = z.array(message.extend({ sources: z.array(z.strictObject({
+  projectId: z.uuid(), fileId: z.uuid(), name: z.string().max(180),
+})).max(3).optional() })).max(500).refine((messages) => new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
 const createBody = z.strictObject({ id: z.uuid(), title: title.optional(), messages: transcript });
 const forkBody = z.strictObject({ id: z.uuid(), title: title.optional(), revision: z.number().int().positive(),
   through: z.uuid().nullable(), append: transcript.optional() });
@@ -127,12 +130,12 @@ async function handle(request: Request, segments: string[] | undefined) {
     if (source.state !== "active" || source.revision !== revision || (!fork && !source.rootId)) {
       return json({ error: "Open the current conversation before copying it." }, 409);
     }
-    const original = source.messages as z.infer<typeof transcript>;
+    const original = source.messages as z.infer<typeof storedTranscript>;
     const end = through ? original.findIndex(({ id }) => id.toLowerCase() === through) : -1;
     if (through && end < 0) return json({ error: "The fork point isn’t in this conversation." }, 400);
     const messages = fork ? [...original.slice(0, end + 1), ...(append ?? [])] : original;
     const serialized = JSON.stringify(messages);
-    if (!transcript.safeParse(messages).success || new TextEncoder().encode(serialized).byteLength > 2 * maxBodyBytes) {
+    if (!storedTranscript.safeParse(messages).success || new TextEncoder().encode(serialized).byteLength > 2 * maxBodyBytes) {
       return json({ error: "This conversation copy is too large or contains duplicate messages." }, 400);
     }
     const { rows: [created] } = await database.query(`INSERT INTO echo_conversation
