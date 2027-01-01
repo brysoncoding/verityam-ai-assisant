@@ -62,4 +62,8 @@ Forks copy a prefix of the requested conversation revision and keep the original
 
 The additive migration applied and skipped on rerun. The production build and two-account HTTP test passed, including wrong-account access, stale revisions, invalid fork points, repeated fork and promotion requests, nested lineage, and unchanged source messages.
 
-Next: expose branching in the conversation library, then add scoped projects and offline sync. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; these conversation changes are local.
+## 2027-01-01 · Branch navigation
+
+The conversation library can branch from a message, switch between the original and nested copies, and promote a branch to its own library entry. Chromium confirmed that the original kept both messages while the branch contained only the chosen prefix, and that nested copies stayed under the original until promoted.
+
+Next: add scoped projects and offline sync. Editing and regeneration in the live chat still need to use the fork operation. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; these conversation changes are local.

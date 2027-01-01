@@ -94,7 +94,7 @@ async function handle(request: Request, segments: string[] | undefined) {
       const page = listQuery.shape.offset.safeParse(url.searchParams.get("offset") ?? 0);
       if (!page.success) return json({ error: "Invalid branch page." }, 400);
       const { rows } = await database.query(`SELECT ${summary} FROM echo_conversation
-        WHERE owner_id = $1 AND root_id = $2 AND state <> 'deleted'
+        WHERE owner_id = $1 AND root_id = $2
         ORDER BY created_at, id LIMIT 51 OFFSET $3`, [owner, conversation.rootId ?? id, page.data]);
       return json({ branches: rows.slice(0, 50), nextOffset: rows.length > 50 ? page.data + 50 : null });
     }

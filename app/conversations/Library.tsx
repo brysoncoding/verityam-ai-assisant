@@ -5,7 +5,8 @@ import { readLocalChats, type ChatSession } from "../lib/local-chats";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 
-type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean; revision: number };
+type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
+  revision: number; rootId: string | null; sourceId: string | null };
 type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
 
@@ -19,6 +20,7 @@ export default function Library({ accountId }: { accountId: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Conversation | null>(null);
+  const [tree, setTree] = useState<{ root: string; branches: Summary[]; nextOffset: number | null } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [local, setLocal] = useState<ChatSession[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,61 @@ export default function Library({ accountId }: { accountId: string }) {
       });
     return () => controller.abort();
   }, [openId, refresh, request]);
+
+  const root = opened?.rootId ?? opened?.id;
+  useEffect(() => {
+    if (!root) return;
+    const controller = new AbortController();
+    request<{ branches: Summary[]; nextOffset: number | null }>(`/${root}/branches`, { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) setTree({ root, ...result }); })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [root, refresh, request]);
+
+  const currentTree = tree?.root === root ? tree : null;
+  const branches = currentTree?.branches ?? [];
+
+  function openConversation(id: string) {
+    if (openId === id) return;
+    setError("");
+    setOpened(null);
+    setOpenId(id);
+  }
+
+  async function loadBranches() {
+    if (!currentTree || currentTree.nextOffset === null || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await request<{ branches: Summary[]; nextOffset: number | null }>(`/${currentTree.root}/branches?offset=${currentTree.nextOffset}`);
+      setTree({ ...data, root: currentTree.root, branches: [...currentTree.branches,
+        ...data.branches.filter(({ id }) => !currentTree.branches.some((branch) => branch.id === id))] });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Echo couldn’t load more branches.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyConversation(operation: "fork" | "promote", through?: string) {
+    if (!opened || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { conversation } = await request<{ conversation: Summary }>(`/${opened.id}/${operation}`, {
+        method: "POST", body: JSON.stringify({ id: crypto.randomUUID(), revision: opened.revision,
+          ...(operation === "fork" ? { through: through ?? null, title: `Branch ${branches.length + 1}` } : {}) }),
+      });
+      openConversation(conversation.id);
+      setRefresh((value) => value + 1);
+      setNotice(operation === "fork" ? "Created a branch. The source conversation is unchanged." : "Copied the branch into an independent conversation.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Echo couldn’t copy the conversation.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function toggleLocal() {
     setError("");
@@ -169,9 +226,8 @@ export default function Library({ accountId }: { accountId: string }) {
       </select></label>
       {loading ? <p role="status">Loading conversations…</p> : listing && (listing.conversations.length ? <ul className={library.results}>
         {listing.conversations.map((chat) => <li key={chat.id}>
-          <button type="button" className={styles.secondary} aria-pressed={chat.id === openId} disabled={busy} onClick={() => {
-            if (openId !== chat.id) { setOpened(null); setOpenId(chat.id); }
-          }}>{chat.pinned && <span aria-label="Pinned">◆ </span>}{chat.title}</button>
+          <button type="button" className={styles.secondary} aria-pressed={chat.id === root || chat.id === openId} disabled={busy}
+            onClick={() => openConversation(chat.id)}>{chat.pinned && <span aria-label="Pinned">◆ </span>}{chat.title}</button>
         </li>)}
       </ul> : <p>{query ? "No conversations match this search." : "No conversations here yet."}</p>)}
       {listing && (offset > 0 || listing.nextOffset !== null) && <div className={library.actions}>
@@ -184,6 +240,19 @@ export default function Library({ accountId }: { accountId: string }) {
       {opened ? <>
         <span className={styles.eyebrow}>{opened.state === "deleted" ? "Recently deleted" : opened.state}</span>
         <h2>{opened.title}</h2>
+        {(branches.length > 0 || opened.rootId) && <div className={library.actions}>
+          <label className={library.filter}>Branch <select value={opened.id} disabled={busy} onChange={(event) => openConversation(event.target.value)}>
+            <option value={root}>Original conversation</option>
+            {!branches.some(({ id }) => id === opened.id) && opened.rootId && <option value={opened.id}>{opened.title}</option>}
+            {branches.map((branch) => <option key={branch.id} value={branch.id}>
+              {branch.title}{branch.sourceId !== root ? ` (from ${branches.find(({ id }) => id === branch.sourceId)?.title ?? "another branch"})` : ""}
+              {branch.state === "deleted" && " · In trash"}
+            </option>)}
+          </select></label>
+          {currentTree?.nextOffset != null && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void loadBranches()}>More branches</button>}
+          {opened.rootId && opened.state === "active" && <button type="button" className={styles.secondary} disabled={busy}
+            onClick={() => void copyConversation("promote")}>Copy as separate chat</button>}
+        </div>}
         <div className={library.actions}>
           <a className={styles.secondary} download href={`/api/conversations/${opened.id}?export=markdown`}>Markdown</a>
           <a className={styles.secondary} download href={`/api/conversations/${opened.id}?export=json`}>JSON</a>
@@ -206,8 +275,10 @@ export default function Library({ accountId }: { accountId: string }) {
           </div>
         </>}
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
-          {opened.messages.map((message) => <li key={message.id}>
+          {opened.messages.map((message, index) => <li key={message.id}>
             <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
+            {opened.state === "active" && <button type="button" className={styles.textLink} disabled={busy}
+              aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>}
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
       </> : <><h2>Transcript</h2><p>{openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
