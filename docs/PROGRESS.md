@@ -134,4 +134,10 @@ Project file search starts off for each reply. A person can authorize it for the
 
 The production build, repeat migration, and HTTP suite passed, including lookup isolation, the exact source excerpt, activity access and metadata. Chromium verified opt-in, a zero-match activity entry at narrow width, and no activity when a separate chat left lookup off. Legacy Gmail, Calendar and shell tools remain unavailable to account replies.
 
-Next: on-device voice. Generated summaries, automatic memory and additional tools still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · On-device voice controls
+
+The account composer offers optional on-device dictation and reads saved replies aloud with local voices. Installing a language pack and starting dictation are separate actions. The visible interim and final transcript stays out of the draft until accepted, and Echo never uploads or stores audio. Starting dictation stops playback; closing the controls, hiding the tab or leaving the chat aborts listening.
+
+The production build and HTTP suite passed. Chromium with simulated speech services verified explicit activation, local processing, draft insertion, playback settings, interruption, cancellation and permission denial. Native Chromium reported a downloadable language pack and no local playback voices; typing and saving still worked. Real microphone and speaker acceptance remains unverified.
+
+Next: the responsive account workspace. Generated summaries, automatic memory, hands-free voice and additional tools still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

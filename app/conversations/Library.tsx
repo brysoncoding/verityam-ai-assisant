@@ -9,6 +9,7 @@ import ProjectLookupActivity from "./ProjectLookupActivity";
 import Projects, { type ProjectSummary } from "./Projects";
 import ReplyContext, { defaultContext } from "./ReplyContext";
 import { useConversationOutbox } from "./useConversationOutbox";
+import VoiceControls from "./VoiceControls";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
@@ -54,6 +55,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const replyKey = useRef<{ messageId: string; replyId: string } | null>(null);
   const openWhenSaved = useRef<string | null>(null);
   const retained = useRef(new Map<string, Conversation>());
+  const messageDraft = useRef<HTMLTextAreaElement>(null);
 
   const onSynced = useCallback((id: string) => {
     if (openWhenSaved.current === id) {
@@ -525,7 +527,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         ? "Save your message to your Echo account, then ask Echo for a reply when online."
         : openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
       {(creating || opened?.state === "active") && <form key={opened?.id ?? "new"} className={`${styles.form} ${library.composer}`} onSubmit={saveMessage}>
-        <label>Message<textarea name="message" required maxLength={64000} rows={3} /></label>
+        <label>Message<textarea ref={messageDraft} name="message" required maxLength={64000} rows={3} /></label>
+        <VoiceControls target={messageDraft} reply={opened?.messages.findLast(({ role }) => role === "assistant")?.content} disabled={busy} />
         <button type="submit" className={styles.primary} disabled={busy || outbox.pending.some(({ conversationId }) => conversationId === opened?.id)}>
           {online ? "Save message" : "Queue message"}
         </button>
