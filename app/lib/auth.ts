@@ -70,13 +70,18 @@ export const auth = DATABASE_URL && BETTER_AUTH_SECRET && BETTER_AUTH_URL
             },
           }
         : {},
-      disabledPaths: ["/get-access-token", "/refresh-token"],
+      disabledPaths: ["/get-access-token", "/refresh-token", "/delete-user/callback"],
       account: { accountLinking: { enabled: false }, encryptOAuthTokens: true },
       user: {
         deleteUser: {
           enabled: Boolean(mail),
           sendDeleteAccountVerification: mail
-            ? ({ user, url }) => sendAccountEmail(user.email, "Confirm deletion of your Echo account", url)
+            ? ({ user, url, token }) => {
+                const confirmation = new URL("/account", url);
+                confirmation.searchParams.set("view", "delete");
+                confirmation.searchParams.set("token", token);
+                return sendAccountEmail(user.email, "Confirm deletion of your Echo account", confirmation.toString());
+              }
             : undefined,
         },
       },

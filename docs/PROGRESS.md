@@ -5,7 +5,7 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 - [x] Audit the Git baseline and inspect publicly reachable infrastructure.
 - [x] Establish repository docs and a pre-platform checkpoint.
 - [x] Establish and verify the PostgreSQL foundation for accounts.
-- [ ] Implement unified accounts and authentication. Local API verified; browser UI and live OAuth verification remain.
+- [ ] Complete unified accounts and authentication. API and browser UI verified locally; staged SMTP and live Google OAuth verification remain.
 - [ ] Implement conversations, branches, projects and synchronization.
 - [ ] Implement AI routing, memory, scoped tools and voice.
 - [ ] Build the main workspace redesign.
@@ -30,4 +30,10 @@ Added an opt-in Better Auth server configuration (`app/lib/auth.ts`), route hand
 
 Production build passed. On disposable PostgreSQL 17, the migration applied once and skipped on rerun; a dump restored to a fresh database with matching profile, account, session and migration counts. Against the built Next.js app with a local SMTP sink, two test accounts verified email, signed in, stayed isolated, revoked sessions, reset passwords, exported a profile and confirmed deletion. HTTP checks confirmed reset rate limiting and Google authorization URL scopes. Without database configuration, the current PWA and existing routes passed smoke checks, and account endpoints returned 503. No real email was sent and no production data or infrastructure changed.
 
-Next: build the account UI, then validate deployed SMTP and the real Google callback in staging before making accounts available. That staging check needs an identity-only Google OAuth client and mail/database configuration. Then add account-owned conversation persistence and explicitly scoped import; do not send existing browser data to a server automatically.
+## 2027-01-01 · Account screens
+
+Added the Account entry in Settings and the `/account` screens for registration, email and Google sign-in, verification, password reset, active browsers, profile export and account deletion. Accounts stay optional and do not upload local chat or memory. Account deletion email now opens a confirmation page; the old delete-by-link API callback is disabled. Clicking the link or Cancel does not delete data; only submitting the confirmation while signed in does.
+
+Production build passed. Chromium checks against PostgreSQL and the local SMTP sink covered signup, unverified sign-in, verification, two browser sessions, device revocation, profile export, password mismatch and reset, both cancellation paths, deletion and preservation of browser-local memory. Desktop and 390 px Chromium views were inspected, including unconfigured accounts. HTTP checks verified identity-only Google authorization URL, no referrers or caching on the account page, and HTTP 404 on the old deletion callback.
+
+Next: verify real Google callback and SMTP delivery in staging with an identity-only OAuth client and staging database/mail configuration. Then add account-owned conversations and an explicit local-history import. Nothing in this stage was deployed.

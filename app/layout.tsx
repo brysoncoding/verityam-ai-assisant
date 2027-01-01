@@ -39,6 +39,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             padding: 30px 26px 46px;
             overflow-y: auto;
           }
+          body:has(.settingsPage) .pwaInstallFloating { display: none; }
           .settingsHero {
             position: relative;
             display: flex;

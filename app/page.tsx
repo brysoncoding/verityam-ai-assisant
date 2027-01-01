@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import Header from "./components/Header";
 import Chat, { ChatMessage } from "./components/Chat";
@@ -54,6 +55,11 @@ export default function Home() {
     if(activeTab==="SYSTEM"){if(showAboutEcho)return renderAboutEcho();return <div className="dashboardPage"><div className="hubPageTitle"><div><span className="eyebrow">CORE MONITOR</span><h2>SYSTEM</h2><p>Live ECHO system status.</p></div><div className="hubLive"><span/> LIVE</div></div><div className="dashboardCard systemStatusCard"><div className="controlRow"><span>ECHO CORE</span><strong>ONLINE</strong></div><div className="controlRow"><span>AI PROVIDER</span><strong>CONNECTED</strong></div><div className="controlRow"><span>MEMORY</span><strong>{memories.length>0?"ACTIVE":"EMPTY"}</strong></div><div className="controlRow"><span>INTERFACE</span><strong>READY</strong></div></div><button type="button" className="aboutEchoButton" onClick={()=>setShowAboutEcho(true)}><span className="aboutEchoButtonIcon">⚡</span><span><strong>LEARN MORE ABOUT ECHO</strong><small>Discover how ECHO was created, how it works, and where it's going.</small></span><span className="aboutEchoArrow">›</span></button></div>}
     return <div className="dashboardPage settingsPage" aria-label="ECHO Settings">
       <div className="hubPageTitle"><div><span className="eyebrow">PERSONALIZE YOUR EXPERIENCE</span><h2>SETTINGS</h2><p>Manage your ECHO app experience.</p></div></div>
+      <section className="dashboardCard settingsInstallCard" aria-label="Echo account">
+        <div className="settingsInstallIcon" aria-hidden="true">◎</div>
+        <div className="settingsInstallCopy"><strong>ECHO ACCOUNT</strong><p>Sign in or manage your profile and devices.</p></div>
+        <Link href="/account" prefetch={false} className="settingsInstallButton" style={{ textDecoration: "none" }}>OPEN ACCOUNT <span aria-hidden="true">›</span></Link>
+      </section>
       <section className="dashboardCard settingsInstallCard">
         <div className="settingsInstallIcon">⌂</div>
         <div className="settingsInstallCopy"><strong>ADD ECHO TO YOUR HOME SCREEN</strong><p>Install ECHO on your device for quick access and an app-like experience.</p></div>
