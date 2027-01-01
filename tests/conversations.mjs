@@ -152,6 +152,51 @@ assert.equal((await change({ revision: 7, writeId: randomUUID(), projectId: null
 assert.deepEqual(await list(`project=${projectId}`), []);
 console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");
 
+if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
+  const question = (content) => ({ id: randomUUID(), role: "user", content });
+  const associated = question("Summarize the harbor survey.");
+  const plain = question("Summarize the coastal survey.");
+  const stopped = question("pause fixture");
+  const failed = question("fixture error");
+  const [withProject, withoutProject, interrupted, unavailable] = await Promise.all([associated, plain, stopped, failed].map(async (message) => {
+    const id = randomUUID();
+    assert.equal((await request(root, { method: "POST", cookie: alice, body: { id, messages: [message] } })).status, 201);
+    return id;
+  }));
+  assert.equal((await request(`${root}/${withProject}`, { method: "PATCH", cookie: alice,
+    body: { revision: 1, writeId: randomUUID(), projectId } })).status, 200);
+  const branchId = randomUUID();
+  assert.equal((await request(`${root}/${withProject}/fork`, { method: "POST", cookie: alice,
+    body: { id: branchId, revision: 2, through: associated.id } })).status, 201);
+  const replyBody = (messageId, revision = 1) => ({ messageId, revision, replyId: randomUUID() });
+  const generate = (id, body, cookie = alice) => request(`/api/conversation-reply/${id}`, { method: "POST", body, cookie });
+  const scoped = replyBody(associated.id);
+  assert.equal((await generate(branchId, scoped, bob)).status, 404);
+  assert.equal((await generate(branchId, replyBody(plain.id))).status, 409);
+  for (const [id, input, expected] of [[branchId, scoped, "project instructions applied."],
+    [withoutProject, replyBody(plain.id), "no project instructions."]]) {
+    const reply = await generate(id, input);
+    assert.equal(reply.status, 200);
+    const frames = (await reply.text()).trim().split("\n").map((frame) => JSON.parse(frame));
+    assert.deepEqual(frames[0], { provider: "Groq", model: "openai/gpt-oss-120b" });
+    assert.equal(frames.map(({ text }) => text ?? "").join(""), `Fixture reply: ${expected}`);
+    assert.deepEqual(frames.at(-1), { saved: true });
+    assert.deepEqual((await (await generate(id, input)).json()), { saved: true });
+    assert.equal((await branch(id)).messages.length, 2);
+  }
+  const abort = await generate(interrupted, replyBody(stopped.id));
+  const reader = abort.body.getReader();
+  await reader.read();
+  await reader.cancel();
+  const error = await generate(unavailable, replyBody(failed.id));
+  assert.match(await error.text(), /couldn’t finish the reply/);
+  assert.deepEqual((await branch(withProject)).messages, [associated]);
+  assert.deepEqual((await branch(unavailable)).messages, [failed]);
+  await delay(6000);
+  assert.deepEqual((await branch(interrupted)).messages, [stopped]);
+  console.log("Account replies passed: real stream protocol with local provider, inherited project scope, replay, stop, failure and unchanged original.");
+}
+
 if (process.env.ECHO_TEST_PROJECT_FILES === "1") {
   const files = `/api/project-files/${projectId}`;
   const fileId = randomUUID();

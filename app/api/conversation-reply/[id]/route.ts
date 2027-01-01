@@ -1,0 +1,104 @@
+import { createGroq } from "@ai-sdk/groq";
+import { streamText } from "ai";
+import { z } from "zod";
+import { accountRequest, noStore, privateJson as json, readJson, safeText } from "../../../lib/account-request";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const model = "openai/gpt-oss-120b";
+const apiKey = process.env.ECHO_ACCOUNT_GROQ_API_KEY;
+const groq = apiKey ? createGroq({ apiKey, baseURL: process.env.ECHO_ACCOUNT_GROQ_BASE_URL }) : null;
+const inputSchema = z.strictObject({ revision: z.number().int().min(1).max(2147483646), messageId: z.uuid(), replyId: z.uuid() });
+type Message = { id: string; role: "user" | "assistant"; content: string };
+
+export async function POST(request: Request, context: RouteContext<"/api/conversation-reply/[id]">) {
+  const account = await accountRequest(request);
+  if (account instanceof Response) return account;
+  const { database, owner } = account;
+  const { id } = await context.params;
+  if (!z.uuid().safeParse(id).success) return json({ error: "Conversation not found." }, 404);
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const parsed = inputSchema.safeParse(body.input);
+  if (!parsed.success) return json({ error: "Invalid reply request." }, 400);
+  const { revision, messageId, replyId } = parsed.data;
+  const { rows: [chat] } = await database.query(`SELECT chat.messages, chat.revision, chat.state,
+      root.state AS "rootState", project.instructions
+    FROM echo_conversation AS chat
+    JOIN echo_conversation AS root ON root.owner_id = chat.owner_id AND root.id = COALESCE(chat.root_id, chat.id)
+    LEFT JOIN echo_project AS project ON project.owner_id = root.owner_id AND project.id = root.project_id
+    WHERE chat.owner_id = $1 AND chat.id = $2`, [owner, id]);
+  if (!chat) return json({ error: "Conversation not found." }, 404);
+  const messages = chat.messages as Message[];
+  const previousIndex = messages.findIndex((message) => message.id.toLowerCase() === replyId.toLowerCase());
+  if (previousIndex >= 0) {
+    if (messages[previousIndex].role === "assistant" && messages[previousIndex - 1]?.id.toLowerCase() === messageId.toLowerCase()) {
+      return json({ saved: true });
+    }
+    return json({ error: "This reply ID is already in use." }, 409);
+  }
+  if (chat.state !== "active" || chat.rootState !== "active" || chat.revision !== revision || messages.length >= 500
+    || messages.at(-1)?.role !== "user" || messages.at(-1)?.id.toLowerCase() !== messageId.toLowerCase()) {
+    return json({ error: "Open the latest chat before requesting a reply." }, 409);
+  }
+  if (!groq) return json({ error: "Account replies aren’t configured. Your message is still saved." }, 503);
+
+  const minute = Date.now();
+  const allowance = await database.query(`INSERT INTO "rateLimit" (id, key, count, "lastRequest")
+    VALUES ($1, $1, 1, $2) ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN "rateLimit"."lastRequest" <= $2::bigint - 60000 THEN 1 ELSE "rateLimit".count + 1 END,
+      "lastRequest" = CASE WHEN "rateLimit"."lastRequest" <= $2::bigint - 60000 THEN $2 ELSE "rateLimit"."lastRequest" END
+    WHERE "rateLimit"."lastRequest" <= $2::bigint - 60000 OR "rateLimit".count < 8 RETURNING count`, [`echo-reply:${owner}`, minute]);
+  if (!allowance.rowCount) return json({ error: "Too many reply requests. Try again in a minute." }, 429);
+
+  let remaining = 48_000;
+  const contextMessages: Pick<Message, "role" | "content">[] = [];
+  for (let index = messages.length - 1; index >= 0 && remaining > 0 && contextMessages.length < 24; index--) {
+    const { role, content } = messages[index];
+    if (content.length > remaining && contextMessages.length) break;
+    contextMessages.unshift({ role, content: content.slice(0, remaining).toWellFormed() });
+    remaining -= content.length;
+  }
+  const abort = new AbortController();
+  const signal = AbortSignal.any([request.signal, abort.signal, AbortSignal.timeout(50_000)]);
+  const encoder = new TextEncoder();
+  let canceled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const frame = (data: object) => controller.enqueue(encoder.encode(`${JSON.stringify(data)}\n`));
+      try {
+        frame({ provider: "Groq", model });
+        const output = streamText({
+          model: groq(model), abortSignal: signal, maxRetries: 0, maxOutputTokens: 2048,
+          onError() { console.error("Echo account model request failed"); },
+          system: "You are Echo Assistant. Be helpful, clever and direct. You have no tools. Never claim to have taken actions."
+            + (chat.instructions ? `\n\nCurrent project instructions:\n${chat.instructions}` : ""),
+          messages: contextMessages,
+        });
+        let reply = "";
+        for await (const text of output.textStream) {
+          reply += text;
+          if (reply.length > 64000) { abort.abort(); throw new Error("Reply too long"); }
+          frame({ text });
+        }
+        const reason = await output.finishReason;
+        if (signal.aborted || !reply.trim() || !safeText(reply) || (reason !== "stop" && reason !== "length")) throw new Error("Reply did not finish");
+        const { rowCount } = await database.query(`UPDATE echo_conversation AS chat SET messages = messages || $4::jsonb,
+          revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+          WHERE owner_id = $1 AND id = $2 AND revision = $3 AND state = 'active'
+          AND octet_length((messages || $4::jsonb)::text) <= 2 * 1024 * 1024
+          AND (root_id IS NULL OR EXISTS (SELECT 1 FROM echo_conversation AS root
+            WHERE root.owner_id = chat.owner_id AND root.id = chat.root_id AND root.state = 'active'))`,
+        [owner, id, revision, JSON.stringify([{ id: replyId, role: "assistant", content: reply }])]);
+        frame(rowCount ? { saved: true } : { error: "The chat changed or reached its size limit. This reply wasn’t saved." });
+      } catch {
+        if (!canceled && !request.signal.aborted) frame({ error: "Echo couldn’t finish the reply. Your message is still saved." });
+      } finally {
+        if (!canceled) controller.close();
+      }
+    },
+    cancel() { canceled = true; abort.abort(); },
+  });
+  return new Response(stream, { headers: { ...noStore, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
+}

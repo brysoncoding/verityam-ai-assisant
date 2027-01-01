@@ -34,3 +34,7 @@ Serve the build with a fresh disposable database, local SMTP capture, and `BETTE
 Create a private, environment-specific S3-compatible bucket and set the `ECHO_FILES_*` variables from `.env.example`. Grant access only to the `echo/project-files/` prefix; the web app needs `PutObject` and `GetObject`, and the cleanup job needs `DeleteObject`. Keep public access disabled. Run the conversation test with `ECHO_TEST_PROJECT_FILES=1` against disposable accounts, database and object storage.
 
 Run `npm run files:cleanup` on a maintenance worker using Node 22.18 or newer. The job expires abandoned uploads after one day and deletes objects queued by file or account deletion after a one-minute grace period. A storage failure leaves the deletion queued. Monitor job failures and queue age. For a versioned bucket, configure noncurrent-version retention separately so account deletion does not leave older copies indefinitely.
+
+## Verify account replies
+
+Run `PORT=53004 node tests/fixtures/groq.mjs` as a local fixture. Start the disposable app with `ECHO_ACCOUNT_GROQ_API_KEY=local-fixture` and `ECHO_ACCOUNT_GROQ_BASE_URL=http://127.0.0.1:53004/openai/v1`, then run the conversation suite with `ECHO_TEST_ACCOUNT_REPLIES=1`. The suite verifies the streaming protocol, project inheritance, duplicate reply requests, cancellation and provider failure. The fixture does not contact Groq. Leave the base URL unset for live Groq and use an approved staging-only credential.

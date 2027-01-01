@@ -68,7 +68,7 @@ export default function Projects({ accountId, projects, request, onChange }: {
     <summary>Projects</summary>
     <div className={library.projectWorkspace}>
       <div className={styles.section}>
-        <p>Group account chats by project. Instructions stay scoped to the project and are not sent to a model yet.</p>
+        <p>Group account chats by project. Echo uses these instructions only when you request a reply in a chat in this project.</p>
         {projects.length > 0 && <label className={styles.form}>Find a project
           <input type="search" maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>}

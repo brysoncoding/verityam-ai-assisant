@@ -92,4 +92,10 @@ Account chats can start or append a message without a connection. The browser ke
 
 The production build passed. Chromium disconnected and reconnected with a queued message, confirmed a single server append, then recovered a second queued message into a new chat after another session changed the original. Inspected the desktop and narrow conflict states.
 
-Next: add live account replies and use forks for editing and regeneration. Keep this separate from the legacy tool-capable chat path. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Text replies and branch edits
+
+Account replies stream through a separate, tool-free model path. Only an explicit request sends recent turns and the current project’s instructions. The server saves completed replies only if the original chat revision still matches. Editing and regeneration open a fork and leave the original transcript intact. The reply action never calls Gmail, Calendar or the legacy chat endpoint.
+
+The production build and HTTP suite passed with a loopback Groq-compatible fixture. The suite checked concurrent account scope, project instructions inherited by branches, duplicate replies, cancellation and provider failure. Chromium verified edit and regeneration forks, the model label, saved replies and stopping. Live model verification still needs an approved staging credential.
+
+Next: index project files off the request path, then connect scoped source retrieval to replies. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

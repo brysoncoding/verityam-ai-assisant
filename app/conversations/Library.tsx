@@ -32,6 +32,10 @@ export default function Library({ accountId }: { accountId: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [reply, setReply] = useState<{ model: string; text: string } | null>(null);
+  const replyAbort = useRef<AbortController | null>(null);
+  const replyKey = useRef<{ messageId: string; replyId: string } | null>(null);
   const openWhenSaved = useRef<string | null>(null);
   const retained = useRef(new Map<string, Conversation>());
 
@@ -45,6 +49,7 @@ export default function Library({ accountId }: { accountId: string }) {
   }, []);
   const outbox = useConversationOutbox(accountId, onSynced);
   const { online } = outbox;
+  useEffect(() => () => replyAbort.current?.abort(), []);
 
   const request = useCallback(async <T,>(path: string, init?: RequestInit, resource = "conversations"): Promise<T> => {
     const response = await fetch(`/api/${resource}${path}`, {
@@ -127,6 +132,7 @@ export default function Library({ accountId }: { accountId: string }) {
     if (!online && !cached) { setError("Open this transcript when you’re back online."); return; }
     openWhenSaved.current = null;
     setCreating(false);
+    setEditing(null);
     setError("");
     setOpened(cached ?? null);
     setOpenId(id);
@@ -166,7 +172,7 @@ export default function Library({ accountId }: { accountId: string }) {
     }
   }
 
-  async function copyConversation(operation: "fork" | "promote", through?: string) {
+  async function copyConversation(operation: "fork" | "promote", through?: string, content?: string) {
     if (!opened || busy) return;
     setBusy(true);
     setError("");
@@ -174,7 +180,8 @@ export default function Library({ accountId }: { accountId: string }) {
     try {
       const { conversation } = await request<{ conversation: Summary }>(`/${opened.id}/${operation}`, {
         method: "POST", body: JSON.stringify({ id: crypto.randomUUID(), revision: opened.revision,
-          ...(operation === "fork" ? { through: through ?? null, title: `Branch ${branches.length + 1}` } : {}) }),
+          ...(operation === "fork" ? { through: through ?? null, title: `Branch ${branches.length + 1}`,
+            ...(content ? { append: [{ id: crypto.randomUUID(), role: "user", content }] } : {}) } : {}) }),
       });
       openConversation(conversation.id);
       setRefresh((value) => value + 1);
@@ -183,6 +190,57 @@ export default function Library({ accountId }: { accountId: string }) {
       setError(failure instanceof Error ? failure.message : "Echo couldn’t copy the conversation.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function generateReply() {
+    const last = opened?.messages.at(-1);
+    if (!online || busy || !opened || last?.role !== "user" || replyAbort.current) return;
+    const controller = new AbortController();
+    replyAbort.current = controller;
+    if (replyKey.current?.messageId !== last.id) replyKey.current = { messageId: last.id, replyId: crypto.randomUUID() };
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setReply({ model: "", text: "" });
+    try {
+      const response = await fetch(`/api/conversation-reply/${opened.id}`, {
+        method: "POST", signal: controller.signal, headers: { "X-Echo-Account": accountId, "Content-Type": "application/json" },
+        body: JSON.stringify({ revision: opened.revision, ...replyKey.current }),
+      });
+      if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.saved) throw new Error(result?.error ?? "Echo couldn’t start the reply.");
+      } else {
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        let saved = false;
+        try {
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            const lines = (buffer + chunk.value).split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              const { error, text, model, provider, saved: complete } = JSON.parse(line);
+              if (error) throw new Error(error);
+              if (model) setReply((previous) => ({ model: `${provider} · ${model}`, text: previous?.text ?? "" }));
+              if (text) setReply((previous) => ({ model: previous?.model ?? "", text: (previous?.text ?? "") + text }));
+              saved ||= complete === true;
+            }
+          }
+        } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+        if (!saved) throw new Error("The reply stopped before Echo could confirm it was saved.");
+      }
+      setNotice("Reply saved.");
+    } catch (failure) {
+      if (controller.signal.aborted) setNotice("Stopped the reply. Your message is still saved.");
+      else setError(failure instanceof Error ? failure.message : "Echo couldn’t finish the reply.");
+    } finally {
+      replyAbort.current = null;
+      setReply(null);
+      setBusy(false);
+      setRefresh((value) => value + 1);
     }
   }
 
@@ -388,12 +446,35 @@ export default function Library({ accountId }: { accountId: string }) {
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
           {opened.messages.map((message, index) => <li key={message.id}>
             <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
-            {opened.state === "active" && <button type="button" className={styles.textLink} disabled={busy}
-              aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>}
+            {opened.state === "active" && <div className={library.actions}>
+              <button type="button" className={styles.textLink} disabled={busy || !online}
+                aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>
+              {message.role === "user" && <button type="button" className={styles.textLink} disabled={busy || !online}
+                aria-label={`Edit message ${index + 1} in a branch`} onClick={() => setEditing(message.id)}>Edit in branch</button>}
+              {message.role === "assistant" && opened.messages[index - 1]?.role === "user" && <button type="button" className={styles.textLink}
+                disabled={busy || !online} onClick={() => void copyConversation("fork", opened.messages[index - 1].id)}>Regenerate in branch</button>}
+            </div>}
+            {editing === message.id && <form className={`${styles.form} ${library.composer}`} onSubmit={(event) => {
+              event.preventDefault();
+              const content = String(new FormData(event.currentTarget).get("edit")).trim().toWellFormed();
+              if (content && !content.includes("\0")) void copyConversation("fork", opened.messages[index - 1]?.id, content);
+            }}>
+              <label>Edited message<textarea name="edit" defaultValue={message.content} required maxLength={64000} rows={3} /></label>
+              <div className={library.actions}>
+                <button type="submit" className={styles.primary} disabled={busy || !online}>Save to branch</button>
+                <button type="button" className={styles.secondary} disabled={busy} onClick={() => setEditing(null)}>Cancel edit</button>
+              </div>
+            </form>}
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
+        {reply ? <div className={styles.section}>
+          <p role="status">{reply.model || "Starting reply…"}</p>
+          {reply.text && <p className={library.replyText}>{reply.text}</p>}
+          <button type="button" className={styles.secondary} onClick={() => replyAbort.current?.abort()}>Stop reply</button>
+        </div> : opened.state === "active" && opened.messages.at(-1)?.role === "user" && <button type="button" className={styles.secondary}
+          disabled={busy || !online || outbox.pending.some(({ conversationId }) => conversationId === opened.id)} onClick={() => void generateReply()}>Generate reply</button>}
       </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2><p>{creating
-        ? "Your message is saved to your Echo account when online. Replies aren’t available in the account library yet."
+        ? "Save your message to your Echo account, then ask Echo for a reply when online."
         : openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
       {(creating || opened?.state === "active") && <form key={opened?.id ?? "new"} className={`${styles.form} ${library.composer}`} onSubmit={saveMessage}>
         <label>Message<textarea name="message" required maxLength={64000} rows={3} /></label>

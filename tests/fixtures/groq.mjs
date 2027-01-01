@@ -1,0 +1,31 @@
+import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+
+createServer(async (request, response) => {
+  try {
+    if (request.url !== "/openai/v1/chat/completions" || request.method !== "POST") throw new Error("Unexpected route");
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    const input = JSON.parse(raw);
+    const message = input.messages.at(-1).content;
+    const system = input.messages.find(({ role }) => role === "system")?.content ?? "";
+    if (!input.stream || input.tools?.length || input.model !== "openai/gpt-oss-120b") throw new Error("Unexpected model request");
+    if (message.includes("fixture error")) {
+      response.writeHead(503, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ error: { message: "Fixture unavailable" } }));
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    const send = (delta, reason = null) => response.write(`data: ${JSON.stringify({ id: "echo-fixture-reply", object: "chat.completion.chunk",
+      created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason: reason }] })}\n\n`);
+    send({ role: "assistant", content: "Fixture reply: " });
+    await delay(message.includes("pause fixture") ? 5500 : 350);
+    if (response.destroyed) return;
+    send({ content: system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions." });
+    send({}, "stop");
+    response.end("data: [DONE]\n\n");
+  } catch {
+    if (!response.headersSent) response.writeHead(400);
+    response.end();
+  }
+}).listen(Number(process.env.PORT ?? 53004), "127.0.0.1");

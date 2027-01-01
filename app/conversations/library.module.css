@@ -16,7 +16,7 @@
 .results button { width: 100%; display: block; text-align: left; overflow-wrap: anywhere; }
 .results button[aria-pressed="true"] { border-color: #91d9f4; background: #173846; }
 .messages li { border-top: 1px solid #2b4253; padding-top: 12px; }
-.messages p { margin-top: 4px; white-space: pre-wrap; }
+.messages p, .replyText { margin-top: 4px; white-space: pre-wrap; }
 .projects { grid-column: 1 / -1; }
 .projects summary { cursor: pointer; font-weight: 700; font-size: 18px; }
 .projects summary:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 4px; }
