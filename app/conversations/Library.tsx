@@ -1,0 +1,216 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { readLocalChats, type ChatSession } from "../lib/local-chats";
+import styles from "../account/account.module.css";
+import library from "./library.module.css";
+
+type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean; revision: number };
+type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string }[] };
+type Listing = { conversations: Summary[]; nextOffset: number | null };
+
+export default function Library({ accountId }: { accountId: string }) {
+  const [view, setView] = useState<Summary["state"] | "saved">("active");
+  const [searchText, setSearchText] = useState("");
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Conversation | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [local, setLocal] = useState<ChatSession[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const request = useCallback(async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    const response = await fetch(`/api/conversations${path}`, {
+      ...init,
+      headers: { "X-Echo-Account": accountId, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.error ?? "Echo couldn’t reach your conversation library.");
+    return data as T;
+  }, [accountId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ state: view === "saved" ? "active" : view, q: query, offset: String(offset) });
+    if (view === "saved") params.set("saved", "true");
+    setLoading(true);
+    request<Listing>(`?${params}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setListing(data); })
+      .catch((failure: Error) => { if (!controller.signal.aborted) { setListing(null); setError(failure.message); } })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [offset, query, refresh, request, view]);
+
+  useEffect(() => {
+    if (!openId) return;
+    const controller = new AbortController();
+    request<{ conversation: Conversation }>(`/${openId}`, { signal: controller.signal })
+      .then(({ conversation }) => { if (!controller.signal.aborted) setOpened(conversation); })
+      .catch((failure: Error) => {
+        if (!controller.signal.aborted) { setOpened(null); setOpenId(null); setError(failure.message); }
+      });
+    return () => controller.abort();
+  }, [openId, refresh, request]);
+
+  function toggleLocal() {
+    setError("");
+    setNotice("");
+    setPicked([]);
+    try { setLocal(local === null ? readLocalChats(window.localStorage) : null); }
+    catch { setError("Echo couldn’t read chats saved on this browser."); }
+  }
+
+  async function importSelected() {
+    if (!local || !picked.length || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    let copied = 0;
+    try {
+      for (const chat of local.filter(({ id }) => picked.includes(id))) {
+        await request("", { method: "POST", body: JSON.stringify({
+          id: chat.id, title: chat.title.toWellFormed(), messages: chat.messages.map(({ role, content }) => ({
+            id: crypto.randomUUID(), role, content,
+          })),
+        }) });
+        copied++;
+        setPicked((remaining) => remaining.filter((id) => id !== chat.id));
+      }
+      setLocal(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Echo couldn’t import the selected chats.");
+    } finally {
+      if (copied) {
+        setNotice(`${copied === 1 ? "1 chat is" : `${copied} chats are`} in your account. The copies in this browser are unchanged.`);
+        setView("active");
+        setSearchText("");
+        setQuery("");
+        setOffset(0);
+        setRefresh((value) => value + 1);
+      }
+      setBusy(false);
+    }
+  }
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setOffset(0);
+    setQuery(searchText.trim());
+  }
+
+  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned">>) {
+    if (!opened || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { conversation } = await request<{ conversation: Summary }>(`/${opened.id}`, { method: "PATCH", body: JSON.stringify({
+        revision: opened.revision, writeId: crypto.randomUUID(), ...patch,
+      }) });
+      setOpened({ ...opened, ...conversation });
+      setNotice("Conversation updated.");
+      setRefresh((value) => value + 1);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The conversation couldn’t be changed.");
+      setRefresh((value) => value + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className={library.layout}>
+    <header className={`${styles.intro} ${library.heading}`}>
+      <span className={styles.eyebrow}>Echo Assistant / Account history</span>
+      <h1>Conversations</h1>
+      <p>Find chats saved to your account. Chats in this browser stay local until you choose to copy them.</p>
+    </header>
+    <section className={`${styles.panel} ${library.import}`} aria-labelledby="local-import">
+      <h2 id="local-import">Chats on this browser</h2>
+      <p>Copy only the chats you select. This doesn’t move or remove the originals, or import memories.</p>
+      <button type="button" className={styles.secondary} aria-expanded={local !== null} disabled={busy} onClick={toggleLocal}>
+        {local === null ? "Choose local chats" : "Close local chat picker"}
+      </button>
+      {local !== null && (local.length ? <>
+        <fieldset disabled={busy} className={library.picker}>
+          <legend>Select chats to copy</legend>
+          {local.map(({ id, title }) => <label key={id}>
+            <input type="checkbox" checked={picked.includes(id)} onChange={(event) => setPicked(event.target.checked
+              ? [...picked, id] : picked.filter((value) => value !== id))} />
+            <span>{title}</span>
+          </label>)}
+        </fieldset>
+        <button type="button" className={styles.primary} disabled={!picked.length || busy} onClick={() => void importSelected()}>
+          {busy ? "Copying…" : "Copy selected chats to account"}
+        </button>
+      </> : <p>No saved chats were found in this browser.</p>)}
+    </section>
+    <div className={`${styles.panel} ${library.list}`}>
+      {error && <p className={styles.error} role="alert">{error}</p>}
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      <h2>Account library</h2>
+      <form className={`${styles.form} ${library.search}`} onSubmit={search}>
+        <label>Search chats<input type="search" maxLength={160} value={searchText} onChange={(event) => setSearchText(event.target.value)} /></label>
+        <button type="submit" className={styles.secondary}>Search</button>
+      </form>
+      <label className={library.filter}>Show <select value={view} onChange={(event) => {
+        setView(event.target.value as typeof view);
+        setOffset(0);
+        setError("");
+      }}>
+        <option value="active">Active</option><option value="saved">Saved</option>
+        <option value="archived">Archived</option><option value="deleted">Recently deleted</option>
+      </select></label>
+      {loading ? <p role="status">Loading conversations…</p> : listing && (listing.conversations.length ? <ul className={library.results}>
+        {listing.conversations.map((chat) => <li key={chat.id}>
+          <button type="button" className={styles.secondary} aria-pressed={chat.id === openId} disabled={busy} onClick={() => {
+            if (openId !== chat.id) { setOpened(null); setOpenId(chat.id); }
+          }}>{chat.pinned && <span aria-label="Pinned">◆ </span>}{chat.title}</button>
+        </li>)}
+      </ul> : <p>{query ? "No conversations match this search." : "No conversations here yet."}</p>)}
+      {listing && (offset > 0 || listing.nextOffset !== null) && <div className={library.actions}>
+        <button type="button" className={styles.secondary} disabled={offset === 0 || loading} onClick={() => setOffset(offset - 50)}>Previous page</button>
+        <button type="button" className={styles.secondary} disabled={listing.nextOffset === null || loading}
+          onClick={() => setOffset(listing.nextOffset ?? offset)}>Next page</button>
+      </div>}
+    </div>
+    <section className={`${styles.panel} ${library.transcript}`} aria-label="Conversation transcript">
+      {opened ? <>
+        <span className={styles.eyebrow}>{opened.state === "deleted" ? "Recently deleted" : opened.state}</span>
+        <h2>{opened.title}</h2>
+        <div className={library.actions}>
+          <a className={styles.secondary} download href={`/api/conversations/${opened.id}?export=markdown`}>Markdown</a>
+          <a className={styles.secondary} download href={`/api/conversations/${opened.id}?export=json`}>JSON</a>
+        </div>
+        {opened.state === "deleted" ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ state: "active" })}>Restore chat</button> : <>
+          <form key={opened.id + opened.title} className={`${styles.form} ${library.search}`} onSubmit={(event) => {
+            event.preventDefault();
+            void change({ title: String(new FormData(event.currentTarget).get("title")).trim() });
+          }}>
+            <label>Title<input name="title" required maxLength={160} defaultValue={opened.title} /></label>
+            <button type="submit" className={styles.secondary} disabled={busy}>Rename</button>
+          </form>
+          <div className={library.actions}>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ pinned: !opened.pinned })}>{opened.pinned ? "Unpin" : "Pin"}</button>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ saved: !opened.saved })}>{opened.saved ? "Unsave" : "Save"}</button>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ state: opened.state === "archived" ? "active" : "archived" })}>
+              {opened.state === "archived" ? "Unarchive" : "Archive"}
+            </button>
+            <button type="button" className={styles.deleteLink} disabled={busy} onClick={() => void change({ state: "deleted" })}>Move to trash</button>
+          </div>
+        </>}
+        {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
+          {opened.messages.map((message) => <li key={message.id}>
+            <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
+          </li>)}
+        </ol> : <p>This conversation is empty.</p>}
+      </> : <><h2>Transcript</h2><p>{openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
+    </section>
+  </div>;
+}

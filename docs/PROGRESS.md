@@ -50,4 +50,10 @@ Added an account-owned PostgreSQL conversation API for listing, literal text sea
 
 The production build passed. Both migrations applied on disposable PostgreSQL and skipped on rerun. The HTTP integration test used two independently verified accounts, concurrent mutations, a stale revision and a duplicate message to check isolation, write conflicts and replay. It also checked search, exports and restore. A dump restored to a separate database, where deleting test account rows cascaded to their conversations.
 
-Next: wire up explicit browser-history import, then add immutable branch points, scoped projects and offline sync. The temporary staging portal still serves the account checkpoint; this API is only in the development checkout.
+## 2027-01-01 · Explicit browser-history import
+
+Signed-in users can open the conversation library from Account, choose which chats to copy, and browse, search, rename, pin, save, archive, export or recover account chats. Import leaves the source chats and memories in the browser. The browser saves stable IDs for pre-library chats before replacing their legacy storage keys, so retries do not create copies or lose the source history. The import requests also check that the session still belongs to the account that opened the library.
+
+The production build and two-account API test passed. Chromium verified the sign-in gate, no upload on opening the library or picker, import of just one selected chat, preservation of local chats and memory, repeated import without duplication, and trash and restore. Inspected the desktop empty and selected states and the narrow picker.
+
+Next: add immutable branch points, scoped projects and offline sync. The temporary staging portal still serves the account checkpoint; the library is only in the development checkout.

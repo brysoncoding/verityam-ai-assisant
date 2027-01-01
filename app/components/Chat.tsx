@@ -1,73 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CHAT_HISTORY_KEY, CHAT_SESSIONS_KEY, LAST_CHAT_KEY, createSession, readLocalChats,
+  type ChatMessage, type ChatSession } from "../lib/local-chats";
 import Message from "./Message";
 
-export type ChatMessage = {
-  id: number;
-  role: "user" | "assistant";
-  content: string;
-};
+export type { ChatMessage } from "../lib/local-chats";
 
 type ChatProps = {
   messages: ChatMessage[];
   onEditMessage: (messageId: number, content: string) => void;
 };
 
-type ChatSession = {
-  id: string;
-  title: string;
-  messages: ChatMessage[];
-  updatedAt: string;
-};
-
-const CHAT_HISTORY_KEY = "echo-chat-history-v1";
-const LAST_CHAT_KEY = "echo-last-chat-v1";
-const CHAT_SESSIONS_KEY = "echo-chat-sessions-v1";
 const WELCOME_MESSAGE: ChatMessage = {
   id: 1,
   role: "assistant",
   content: "Welcome. I am ECHO. How can I help you today?",
 };
-
-function isChatMessage(value: unknown): value is ChatMessage {
-  if (!value || typeof value !== "object") return false;
-  const message = value as Partial<ChatMessage>;
-  return (
-    typeof message.id === "number" &&
-    (message.role === "user" || message.role === "assistant") &&
-    typeof message.content === "string"
-  );
-}
-
-function isChatSession(value: unknown): value is ChatSession {
-  if (!value || typeof value !== "object") return false;
-  const session = value as Partial<ChatSession>;
-  return (
-    typeof session.id === "string" &&
-    typeof session.title === "string" &&
-    typeof session.updatedAt === "string" &&
-    Array.isArray(session.messages) &&
-    session.messages.length > 0 &&
-    session.messages.every(isChatMessage)
-  );
-}
-
-function getChatTitle(messages: ChatMessage[]) {
-  const firstUserMessage = messages.find((message) => message.role === "user");
-  if (!firstUserMessage) return "New ECHO Chat";
-  const title = firstUserMessage.content.replace(/\s+/g, " ").trim();
-  return title.length > 42 ? `${title.slice(0, 42)}…` : title;
-}
-
-function createSession(messages: ChatMessage[], id = crypto.randomUUID()): ChatSession {
-  return {
-    id,
-    title: getChatTitle(messages),
-    messages,
-    updatedAt: new Date().toISOString(),
-  };
-}
 
 export default function Chat({ messages, onEditMessage }: ChatProps) {
   const [displayMessages, setDisplayMessages] = useState<ChatMessage[]>(messages);
@@ -82,52 +31,10 @@ export default function Chat({ messages, onEditMessage }: ChatProps) {
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(CHAT_SESSIONS_KEY);
-      const currentRaw = window.localStorage.getItem(CHAT_HISTORY_KEY);
-      const previousRaw = window.localStorage.getItem(LAST_CHAT_KEY);
-      let loadedSessions: ChatSession[] = [];
-
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          loadedSessions = parsed.filter(isChatSession);
-        }
-      }
-
-      const legacyChats: ChatMessage[][] = [];
-      for (const legacyRaw of [currentRaw, previousRaw]) {
-        if (!legacyRaw) continue;
-        try {
-          const parsed: unknown = JSON.parse(legacyRaw);
-          if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isChatMessage)) {
-            legacyChats.push(parsed);
-          }
-        } catch {
-          // Ignore one malformed legacy chat and continue migrating others.
-        }
-      }
-
-      for (const legacyChat of legacyChats) {
-        const signature = JSON.stringify(legacyChat);
-        const alreadySaved = loadedSessions.some((session) => JSON.stringify(session.messages) === signature);
-        if (!alreadySaved && legacyChat.some((message) => message.role === "user")) {
-          loadedSessions.push(createSession(legacyChat));
-        }
-      }
-
-      loadedSessions.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      const loadedSessions = readLocalChats(window.localStorage);
       setSessions(loadedSessions);
       setHasPreviousChat(loadedSessions.length > 0);
-
-      // Start a clean conversation whenever the app is opened.
-      // Older conversations are migrated above and remain in CHAT HISTORY.
-
-      // Legacy storage is migration-only. Keeping it around can resurrect a deleted chat.
-      window.localStorage.removeItem(LAST_CHAT_KEY);
-      window.localStorage.removeItem(CHAT_HISTORY_KEY);
     } catch {
-      window.localStorage.removeItem(CHAT_HISTORY_KEY);
-      window.localStorage.removeItem(LAST_CHAT_KEY);
       setSessions([]);
       setHasPreviousChat(false);
     } finally {

@@ -54,6 +54,10 @@ async function handle(request: Request, segments: string[] | undefined) {
   const session = await auth.api.getSession({ headers: request.headers, query: { disableRefresh: true } });
   if (!session) return json({ error: "Sign in to use conversations." }, 401);
   const owner = session.user.id;
+  const expectedAccount = request.headers.get("x-echo-account");
+  if (expectedAccount !== null && expectedAccount !== owner) {
+    return json({ error: "Your Echo account changed. Reopen conversations before continuing." }, 401);
+  }
   const id = segments?.[0];
   if (segments && (segments.length !== 1 || !z.uuid().safeParse(id).success)) {
     return json({ error: "Conversation not found." }, 404);

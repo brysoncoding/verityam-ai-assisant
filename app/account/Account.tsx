@@ -240,7 +240,8 @@ function AccountDetails({ session, canDelete }: { session: Session; canDelete: b
     </section>
     <section className={styles.section} aria-labelledby="account-data">
       <h3 id="account-data">Account data</h3>
-      <p>Download your profile as JSON. The export doesn’t include chats and memories stored on this device.</p>
+      <p>Open your account conversations or copy selected chats from this browser. Download your profile separately.</p>
+      <Link className={styles.secondary} href="/conversations">Open conversations</Link>
       <a className={styles.secondary} href="/api/account/export" download>Download profile</a>
       {canDelete && <button type="button" className={styles.deleteLink} disabled={pending} onClick={() => void perform(
         () => client.deleteUser(), "Echo couldn’t request account deletion.",

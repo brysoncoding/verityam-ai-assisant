@@ -9,8 +9,9 @@ const mailbox = process.env.ECHO_TEST_MAILBOX;
 assert.ok(mailbox, "Set ECHO_TEST_MAILBOX to the disposable SMTP mailbox socket");
 const root = "/api/conversations";
 
-async function request(path, { method = "GET", body, cookie, from = origin } = {}) {
-  const headers = { ...(cookie ? { Cookie: cookie } : {}), ...(method === "GET" ? {} : { Origin: from }) };
+async function request(path, { method = "GET", body, cookie, from = origin, expectedAccount } = {}) {
+  const headers = { ...(cookie ? { Cookie: cookie } : {}), ...(method === "GET" ? {} : { Origin: from }),
+    ...(expectedAccount ? { "X-Echo-Account": expectedAccount } : {}) };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
 }
@@ -48,6 +49,8 @@ const question = { id: randomUUID(), role: "user", content: "How can I cluster m
 const reply = { id: randomUUID(), role: "assistant", content: "Keep the kelp observations separate." };
 const create = { method: "POST", body: { id, messages: [question] }, cookie: alice };
 assert.equal((await request(root, { ...create, from: "https://different.example" })).status, 403);
+const { profile } = await (await request("/api/account/export", { cookie: alice })).json();
+assert.equal((await request(root, { ...create, cookie: bob, expectedAccount: profile.id })).status, 401);
 const created = await request(root, create);
 assert.equal(created.status, 201);
 assert.equal((await created.json()).conversation.title, question.content);
