@@ -66,4 +66,10 @@ The additive migration applied and skipped on rerun. The production build and tw
 
 The conversation library can branch from a message, switch between the original and nested copies, and promote a branch to its own library entry. Chromium confirmed that the original kept both messages while the branch contained only the chosen prefix, and that nested copies stayed under the original until promoted.
 
-Next: add scoped projects and offline sync. Editing and regeneration in the live chat still need to use the fork operation. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; these conversation changes are local.
+## 2027-01-01 · Project scope API
+
+Added owner-scoped project records with search, editable names, descriptions, colors, icons and instructions. A root conversation may belong to one project in the same account. Branches cannot pick an unrelated project, and promotion starts unassigned. The API does not send project instructions to a model yet.
+
+The project migration applied and skipped on rerun. The production build and two-account HTTP test passed, including cross-account project reads and writes, stale project edits, rejected foreign project IDs, project filters and detaching a conversation. Project index responses omit instructions.
+
+Next: expose project management and assignment, then add project files and offline sync. Live chat editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

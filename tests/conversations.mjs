@@ -118,4 +118,31 @@ assert.equal((await request(`${root}/${nestedId}/promote`, promote)).status, 200
 assert.equal((await branch(promotedId)).rootId, null);
 assert.deepEqual((await branch(promotedId)).messages, [question, revised]);
 assert.deepEqual((await list("state=active")).map(({ id }) => id), [id, promotedId]);
-console.log("Conversation API passed: ownership, replay and concurrent writes, history, exports, recovery, nested forks, and promotion.");
+
+const projects = "/api/projects";
+const projectId = randomUUID();
+const foreignProjectId = randomUUID();
+const project = { id: projectId, name: "Marine research", description: "Tides and salinity", instructions: "Group readings by station.", icon: "compass", color: "#17815b" };
+assert.equal((await request(projects)).status, 401);
+assert.equal((await request(projects, { method: "POST", cookie: alice, body: project })).status, 201);
+assert.equal((await request(projects, { method: "POST", cookie: bob, body: { id: foreignProjectId, name: "Bob's workspace" } })).status, 201);
+const projectDetail = `${projects}/${projectId}`;
+assert.equal((await request(projectDetail, { cookie: bob })).status, 404);
+assert.equal((await request(projectDetail, { method: "PATCH", cookie: bob, body: { revision: 1, name: "Changed" } })).status, 404);
+const updateProject = await request(projectDetail, { method: "PATCH", cookie: alice, body: { revision: 1, description: "Tides and kelp" } });
+assert.equal(updateProject.status, 200);
+assert.equal((await updateProject.json()).project.instructions, project.instructions);
+assert.equal((await request(projectDetail, { method: "PATCH", cookie: alice, body: { revision: 1, instructions: "Stale" } })).status, 409);
+const projectSearch = await (await request(`${projects}?q=KELP`, { cookie: alice })).json();
+assert.deepEqual(projectSearch.projects.map(({ id }) => id), [projectId]);
+assert.equal(Object.hasOwn(projectSearch.projects[0], "instructions"), false);
+
+assert.equal((await change({ revision: 6, writeId: randomUUID(), projectId: foreignProjectId })).status, 409);
+assert.equal((await change({ revision: 6, writeId: randomUUID(), projectId })).status, 200);
+assert.equal((await branch(id)).projectId, projectId);
+assert.equal((await request(`${root}/${nestedId}`, { method: "PATCH", cookie: alice, body: { revision: 1, writeId: randomUUID(), projectId } })).status, 409);
+assert.deepEqual((await list(`project=${projectId}`)).map(({ id }) => id), [id]);
+assert.deepEqual((await list("project=none")).map(({ id }) => id), [promotedId]);
+assert.equal((await change({ revision: 7, writeId: randomUUID(), projectId: null })).status, 200);
+assert.deepEqual(await list(`project=${projectId}`), []);
+console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");

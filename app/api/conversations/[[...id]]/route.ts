@@ -1,11 +1,8 @@
 import { z } from "zod";
-import { auth, database } from "../../../lib/auth";
+import { accountRequest, maxBodyBytes, noStore, privateJson as json, readJson, safeText } from "../../../lib/account-request";
 
 export const runtime = "nodejs";
 
-const noStore = { "Cache-Control": "no-store" };
-const maxBodyBytes = 1024 * 1024;
-const safeText = (value: string) => !value.includes("\0") && value.isWellFormed();
 const title = z.string().trim().min(1).max(160).refine(safeText);
 const state = z.enum(["active", "archived", "deleted"]);
 const message = z.strictObject({
@@ -28,21 +25,19 @@ const patchBody = z.strictObject({
   pinned: z.boolean().optional(),
   saved: z.boolean().optional(),
   append: transcript.optional(),
-}).refine(({ title, state, pinned, saved, append }) =>
-  title !== undefined || state !== undefined || pinned !== undefined || saved !== undefined || !!append?.length);
+  projectId: z.uuid().nullable().optional(),
+}).refine(({ title, state, pinned, saved, append, projectId }) => title !== undefined || state !== undefined
+  || pinned !== undefined || saved !== undefined || !!append?.length || projectId !== undefined);
 const listQuery = z.object({
   state: state.default("active"),
   q: z.string().trim().max(160).refine(safeText).default(""),
   saved: z.enum(["true", "false"]).optional(),
+  project: z.union([z.uuid(), z.literal("none")]).optional(),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 const summary = `id, title, state, pinned, saved, revision, created_at AS "createdAt",
   updated_at AS "updatedAt", deleted_at AS "deletedAt", root_id AS "rootId",
-  source_id AS "sourceId", fork_after_id AS "forkAfterId"`;
-
-function json(value: unknown, status = 200) {
-  return Response.json(value, { status, headers: noStore });
-}
+  source_id AS "sourceId", fork_after_id AS "forkAfterId", project_id AS "projectId"`;
 
 export async function GET(request: Request, context: RouteContext<"/api/conversations/[[...id]]">) {
   return handle(request, (await context.params).id);
@@ -51,21 +46,12 @@ export async function GET(request: Request, context: RouteContext<"/api/conversa
 export { GET as POST, GET as PATCH };
 
 async function handle(request: Request, segments: string[] | undefined) {
-  if (!auth || !database) return json({ error: "Echo accounts are not configured." }, 503);
+  const account = await accountRequest(request);
+  if (account instanceof Response) return account;
+  const { owner, database, reading } = account;
   const { method } = request;
-  if (method !== "GET" && method !== "HEAD" && request.headers.get("origin") !== new URL(auth.options.baseURL as string).origin) {
-    return json({ error: "Use the Echo app to change a conversation." }, 403);
-  }
-  const session = await auth.api.getSession({ headers: request.headers, query: { disableRefresh: true } });
-  if (!session) return json({ error: "Sign in to use conversations." }, 401);
-  const owner = session.user.id;
-  const expectedAccount = request.headers.get("x-echo-account");
-  if (expectedAccount !== null && expectedAccount !== owner) {
-    return json({ error: "Your Echo account changed. Reopen conversations before continuing." }, 401);
-  }
   const id = segments?.[0];
   const operation = segments?.[1];
-  const reading = method === "GET" || method === "HEAD";
   if (segments && (!z.uuid().safeParse(id).success || segments.length > 2 || (operation &&
     !(reading && operation === "branches") && !(method === "POST" && (operation === "fork" || operation === "promote"))))) {
     return json({ error: "Conversation not found." }, 404);
@@ -76,14 +62,15 @@ async function handle(request: Request, segments: string[] | undefined) {
     if (!id) {
       const filters = listQuery.safeParse(Object.fromEntries(url.searchParams));
       if (!filters.success) return json({ error: "Invalid search filters." }, 400);
-      const { state, q, saved, offset } = filters.data;
+      const { state, q, saved, offset, project } = filters.data;
       const { rows } = await database.query(`SELECT ${summary} FROM echo_conversation
         WHERE owner_id = $1 AND root_id IS NULL AND state = $2 AND ($3::boolean IS NULL OR saved = $3)
+          AND (NOT $6::boolean OR project_id IS NOT DISTINCT FROM $7::uuid)
           AND ($4::text = '' OR strpos(lower(title), lower($4)) > 0 OR EXISTS (
             SELECT 1 FROM jsonb_array_elements(messages) AS entry
             WHERE strpos(lower(entry->>'content'), lower($4)) > 0))
         ORDER BY pinned DESC, updated_at DESC, id DESC LIMIT 51 OFFSET $5`,
-      [owner, state, saved ?? null, q, offset]);
+      [owner, state, saved ?? null, q, offset, project !== undefined, project === "none" ? null : project ?? null]);
       return json({ conversations: rows.slice(0, 50), nextOffset: rows.length > 50 ? offset + 50 : null });
     }
 
@@ -113,31 +100,9 @@ async function handle(request: Request, segments: string[] | undefined) {
   }
 
   if (!operation && (method === "POST") === Boolean(id)) return json({ error: "Conversation route not found." }, 404);
-  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json" || !request.body) {
-    return json({ error: "Send a JSON request body." }, 415);
-  }
-  let input: unknown;
-  const reader = request.body.getReader();
-  try {
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    let bytes = 0;
-    let value = "";
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > maxBodyBytes) {
-        await reader.cancel();
-        return json({ error: "This conversation write is too large." }, 413);
-      }
-      value += decoder.decode(chunk.value, { stream: true });
-    }
-    input = JSON.parse(value + decoder.decode());
-  } catch {
-    return json({ error: "Invalid JSON request." }, 400);
-  } finally {
-    reader.releaseLock();
-  }
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const { input } = body;
 
   if (operation) {
     const fork = operation === "fork";
@@ -199,16 +164,19 @@ async function handle(request: Request, segments: string[] | undefined) {
 
   const parsed = patchBody.safeParse(input);
   if (!parsed.success) return json({ error: "Invalid conversation change." }, 400);
-  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append } = parsed.data;
+  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId } = parsed.data;
   const { rows: [changed] } = await database.query(`UPDATE echo_conversation AS c SET
     title = COALESCE($5, title), state = COALESCE($6, state),
     pinned = COALESCE($7, pinned), saved = COALESCE($8, saved),
+    project_id = CASE WHEN $10 THEN $11::uuid ELSE project_id END,
     messages = messages || COALESCE($9::jsonb, '[]'::jsonb),
     deleted_at = CASE WHEN $6 = 'deleted' THEN COALESCE(deleted_at, CURRENT_TIMESTAMP)
       WHEN $6 IS NOT NULL THEN NULL ELSE deleted_at END,
     revision = revision + 1, last_write_id = $4, updated_at = CURRENT_TIMESTAMP
     WHERE owner_id = $1 AND id = $2 AND revision = $3 AND last_write_id IS DISTINCT FROM $4
       AND (state <> 'deleted' OR $6 = 'active')
+      AND (NOT $10 OR (root_id IS NULL AND ($11::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM echo_project AS project WHERE project.owner_id = c.owner_id AND project.id = $11))))
       AND ($9::jsonb IS NULL OR (state = 'active' AND COALESCE($6, state) = 'active'
         AND jsonb_array_length(messages || $9) <= 500
         AND octet_length((messages || $9)::text) <= 2 * 1024 * 1024
@@ -216,7 +184,7 @@ async function handle(request: Request, segments: string[] | undefined) {
           JOIN jsonb_array_elements($9) AS incoming ON lower(old->>'id') = lower(incoming->>'id'))))
     RETURNING ${summary}`,
   [owner, id, revision, writeId, newTitle ?? null, newState ?? null, pinned ?? null, saved ?? null,
-    append?.length ? JSON.stringify(append) : null]);
+    append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null]);
   if (changed) return json({ conversation: changed });
 
   const { rows: [current] } = await database.query(`SELECT ${summary},
