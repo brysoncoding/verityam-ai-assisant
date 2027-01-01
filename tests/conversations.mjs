@@ -276,6 +276,18 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   assert.deepEqual((await branch(unavailable)).messages, [failed]);
   await delay(6000);
   assert.deepEqual((await branch(interrupted)).messages, [stopped]);
+  const history = Array.from({ length: 27 }, (_, index) => question(`History turn ${index}`));
+  const newest = question("fixture context review");
+  const contextChat = randomUUID();
+  const contextRequest = { ...replyBody(newest.id), excluded: [history[26].id], recalled: [history[0].id], taskNote: "Only report tidal range" };
+  assert.equal((await request(root, { method: "POST", cookie: bob, body: { id: contextChat, messages: [...history, newest] } })).status, 201);
+  assert.equal((await generate(contextChat, { ...contextRequest, excluded: [newest.id] }, bob)).status, 400);
+  assert.equal((await generate(contextChat, { ...contextRequest, recalled: [newest.id] }, bob)).status, 400);
+  const contextFrames = await framesOf(await generate(contextChat, contextRequest, bob));
+  assert.match(contextFrames.map(({ text }) => text ?? "").join(""), /correct reviewed context/);
+  const persisted = (await (await request(`${root}/${contextChat}`, { cookie: bob })).json()).conversation.messages;
+  assert.deepEqual(persisted.slice(0, -1), [...history, newest]);
+  assert.equal(JSON.stringify(persisted).includes(contextRequest.taskNote), false);
   console.log("Account replies passed: real stream protocol with local provider, inherited project scope, replay, stop, failure and unchanged original.");
 }
 

@@ -6,6 +6,7 @@ import styles from "../account/account.module.css";
 import library from "./library.module.css";
 import Memories, { type MemoryRef } from "./Memories";
 import Projects, { type ProjectSummary } from "./Projects";
+import ReplyContext, { defaultContext } from "./ReplyContext";
 import { useConversationOutbox } from "./useConversationOutbox";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
@@ -40,8 +41,11 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const [editing, setEditing] = useState<string | null>(null);
   const [reply, setReply] = useState<{ model: string; text: string } | null>(null);
   const [memories, setMemories] = useState<{ key: string; selected: MemoryRef[] } | null>(null);
-  const memoryKey = opened?.messages.at(-1)?.role === "user" ? `${opened.id}:${opened.messages.at(-1)!.id}` : "";
-  const selectedMemories = memories?.key === memoryKey ? memories.selected : [];
+  const [context, setContext] = useState<{ key: string; selection: typeof defaultContext } | null>(null);
+  const lastMessage = opened?.messages.at(-1);
+  const replyScope = opened && lastMessage?.role === "user" ? `${opened.id}:${lastMessage.id}` : "";
+  const selectedMemories = memories?.key === replyScope ? memories.selected : [];
+  const contextSelection = context?.key === replyScope ? context.selection : defaultContext;
   const replyAbort = useRef<AbortController | null>(null);
   const replyKey = useRef<{ messageId: string; replyId: string } | null>(null);
   const openWhenSaved = useRef<string | null>(null);
@@ -214,7 +218,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     try {
       const response = await fetch(`/api/conversation-reply/${opened.id}`, {
         method: "POST", signal: controller.signal, headers: { "X-Echo-Account": accountId, "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: opened.revision, ...replyKey.current, choice, providers: selectedModel.providers, memories: selectedMemories }),
+        body: JSON.stringify({ revision: opened.revision, ...replyKey.current, choice, providers: selectedModel.providers,
+          memories: selectedMemories, ...contextSelection, taskNote: contextSelection.taskNote.toWellFormed() }),
       });
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
         const result = await response.json().catch(() => null);
@@ -241,6 +246,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         if (!saved) throw new Error("The reply stopped before Echo could confirm it was saved.");
       }
       setMemories(null);
+      setContext(null);
       setNotice("Reply saved.");
     } catch (failure) {
       if (controller.signal.aborted) setNotice("Stopped the reply. Your message is still saved.");
@@ -483,8 +489,11 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
         {opened.state === "active" && <Memories key={`${opened.id}:${opened.projectId ?? ""}`} conversationId={opened.id}
-          online={online} disabled={busy} canSelect={Boolean(memoryKey && selectedModel)} selected={selectedMemories}
-          onSelect={(selected) => setMemories(selected.length ? { key: memoryKey, selected } : null)} request={request} />}
+          online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
+          onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
+        {opened.state === "active" && replyScope && selectedModel && <ReplyContext key={replyScope}
+          messages={opened.messages} value={contextSelection} disabled={busy}
+          onChange={(selection) => setContext({ key: replyScope, selection })} />}
         {reply ? <div className={styles.section}>
           <p role="status">{reply.model || "Starting reply…"}</p>
           {reply.text && <p className={library.replyText}>{reply.text}</p>}
@@ -493,7 +502,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           <label className={library.filter}>Reply model <select value={choice} onChange={(event) => setChoice(event.target.value)} disabled={busy}>
             {modelOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select></label>
-          <p>Generating a reply shares recent chat turns and relevant project context with {selectedModel.providers[0]}.
+          <p>Generating a reply shares the chosen chat context and relevant project context with {selectedModel.providers[0]}.
             {selectedModel.providers[1] ? ` If it fails before replying, Echo may send the same context to ${selectedModel.providers[1]}.` : " This selection won’t switch providers."}</p>
           {selectedMemories.length > 0 && <div className={library.actions}>
             <span>{selectedMemories.length} saved {selectedMemories.length === 1 ? "memory" : "memories"} selected for this reply.</span>

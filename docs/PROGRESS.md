@@ -122,4 +122,10 @@ In an active account chat, people can save, edit and forget personal, chat or pr
 
 The production build and repeat migration check passed. The two-account HTTP suite verified scope isolation, revision conflicts, forgetting, export isolation and selected memory delivery to a local provider. Chromium verified remembering, editing, selecting for one reply and forgetting without changing the transcript, including the narrow confirmation state.
 
-Next: inspectable context, task notes, scoped tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Reply context review
+
+Before generating, people can see which chat turns Echo will send, exclude an earlier turn, or recall older turns within the same text budget. A task note goes only with the current reply request. Echo keeps the saved transcript intact.
+
+The production build and full account HTTP suite passed. The local provider saw the exact 24-turn selection in transcript order, including an explicitly recalled oldest turn and no excluded turn. Chromium exercised the same selection and note, then confirmed the saved transcript still contained the excluded turn and did not contain the task note.
+
+Next: scoped tools and voice. Generated summaries and automatic memory still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

@@ -28,7 +28,11 @@ createServer(async (request, response) => {
       response.end("data: [DONE]\n\n");
       return;
     }
-    send({ content: message.includes("fixture memory")
+    const expectedHistory = ["History turn 0", ...Array.from({ length: 22 }, (_, index) => `History turn ${index + 4}`)];
+    send({ content: message.includes("fixture context review")
+      ? (JSON.stringify(input.messages.filter(({ role }) => role !== "system").slice(0, -1).map(({ content }) => content)) === JSON.stringify(expectedHistory)
+        && system.includes("Only report tidal range") ? "correct reviewed context." : "wrong reviewed context.")
+      : message.includes("fixture memory")
       ? (system.includes("Report measurements in knots") && system.includes("Group readings by station.")
         && !system.includes("Root transcript only") && !system.includes("Bob’s private note") ? "correct scoped memory." : "wrong scoped memory.")
       : message.includes("fixture source check")
