@@ -72,4 +72,8 @@ Added owner-scoped project records with search, editable names, descriptions, co
 
 The project migration applied and skipped on rerun. The production build and two-account HTTP test passed, including cross-account project reads and writes, stale project edits, rejected foreign project IDs, project filters and detaching a conversation. Project index responses omit instructions.
 
-Next: expose project management and assignment, then add project files and offline sync. Live chat editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Project library
+
+Added project creation and editing to the account library, project assignment on root chats, and a project filter. Chromium verified saved instructions after reopening a project, editing, assignment and filtering. The desktop and narrow layouts were inspected.
+
+Next: add project files and offline sync. Live chat editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

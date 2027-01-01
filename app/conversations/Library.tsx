@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { readLocalChats, type ChatSession } from "../lib/local-chats";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
+import Projects, { type ProjectSummary } from "./Projects";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
-  revision: number; rootId: string | null; sourceId: string | null };
+  revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
 type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
 
@@ -21,14 +22,17 @@ export default function Library({ accountId }: { accountId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Conversation | null>(null);
   const [tree, setTree] = useState<{ root: string; branches: Summary[]; nextOffset: number | null } | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectFilter, setProjectFilter] = useState("");
+  const [projectRefresh, setProjectRefresh] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
   const [local, setLocal] = useState<ChatSession[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const request = useCallback(async <T,>(path: string, init?: RequestInit): Promise<T> => {
-    const response = await fetch(`/api/conversations${path}`, {
+  const request = useCallback(async <T,>(path: string, init?: RequestInit, resource = "conversations"): Promise<T> => {
+    const response = await fetch(`/api/${resource}${path}`, {
       ...init,
       headers: { "X-Echo-Account": accountId, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
     });
@@ -36,18 +40,36 @@ export default function Library({ accountId }: { accountId: string }) {
     if (!response.ok) throw new Error(data?.error ?? "Echo couldn’t reach your conversation library.");
     return data as T;
   }, [accountId]);
+  const projectRequest = useCallback(<T,>(path: string, init?: RequestInit) => request<T>(path, init, "projects"), [request]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const all = new Map<string, ProjectSummary>();
+      let next: number | null = 0;
+      while (next !== null && !controller.signal.aborted) {
+        const page: { projects: ProjectSummary[]; nextOffset: number | null } = await projectRequest(`?offset=${next}`, { signal: controller.signal });
+        for (const project of page.projects) all.set(project.id, project);
+        next = page.nextOffset;
+      }
+      if (!controller.signal.aborted) setProjects([...all.values()]);
+    }
+    void load().catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [projectRefresh, projectRequest]);
 
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ state: view === "saved" ? "active" : view, q: query, offset: String(offset) });
     if (view === "saved") params.set("saved", "true");
+    if (projectFilter) params.set("project", projectFilter);
     setLoading(true);
     request<Listing>(`?${params}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setListing(data); })
       .catch((failure: Error) => { if (!controller.signal.aborted) { setListing(null); setError(failure.message); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [offset, query, refresh, request, view]);
+  }, [offset, projectFilter, query, refresh, request, view]);
 
   useEffect(() => {
     if (!openId) return;
@@ -146,6 +168,7 @@ export default function Library({ accountId }: { accountId: string }) {
       if (copied) {
         setNotice(`${copied === 1 ? "1 chat is" : `${copied} chats are`} in your account. The copies in this browser are unchanged.`);
         setView("active");
+        setProjectFilter("");
         setSearchText("");
         setQuery("");
         setOffset(0);
@@ -162,7 +185,7 @@ export default function Library({ accountId }: { accountId: string }) {
     setQuery(searchText.trim());
   }
 
-  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned">>) {
+  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned" | "projectId">>) {
     if (!opened || busy) return;
     setBusy(true);
     setError("");
@@ -208,6 +231,7 @@ export default function Library({ accountId }: { accountId: string }) {
         </button>
       </> : <p>No saved chats were found in this browser.</p>)}
     </section>
+    <Projects projects={projects} request={projectRequest} onChange={() => setProjectRefresh((value) => value + 1)} />
     <div className={`${styles.panel} ${library.list}`}>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -224,6 +248,14 @@ export default function Library({ accountId }: { accountId: string }) {
         <option value="active">Active</option><option value="saved">Saved</option>
         <option value="archived">Archived</option><option value="deleted">Recently deleted</option>
       </select></label>
+      {projects.length > 0 && <label className={library.filter}>Project filter <select id="project-filter" value={projectFilter} onChange={(event) => {
+        setProjectFilter(event.target.value);
+        setOffset(0);
+        setError("");
+      }}>
+        <option value="">All projects</option><option value="none">Unassigned</option>
+        {projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </select></label>}
       {loading ? <p role="status">Loading conversations…</p> : listing && (listing.conversations.length ? <ul className={library.results}>
         {listing.conversations.map((chat) => <li key={chat.id}>
           <button type="button" className={styles.secondary} aria-pressed={chat.id === root || chat.id === openId} disabled={busy}
@@ -265,6 +297,11 @@ export default function Library({ accountId }: { accountId: string }) {
             <label>Title<input name="title" required maxLength={160} defaultValue={opened.title} /></label>
             <button type="submit" className={styles.secondary} disabled={busy}>Rename</button>
           </form>
+          {!opened.rootId && projects.length > 0 && <label className={library.filter}>Chat project <select id="chat-project" value={opened.projectId ?? ""}
+            disabled={busy} onChange={(event) => void change({ projectId: event.target.value || null })}>
+            <option value="">Unassigned</option>
+            {projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select></label>}
           <div className={library.actions}>
             <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ pinned: !opened.pinned })}>{opened.pinned ? "Unpin" : "Pin"}</button>
             <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ saved: !opened.saved })}>{opened.saved ? "Unsave" : "Save"}</button>

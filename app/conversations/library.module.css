@@ -17,7 +17,14 @@
 .results button[aria-pressed="true"] { border-color: #91d9f4; background: #173846; }
 .messages li { border-top: 1px solid #2b4253; padding-top: 12px; }
 .messages p { margin-top: 4px; white-space: pre-wrap; }
+.projects { grid-column: 1 / -1; }
+.projects summary { cursor: pointer; font-weight: 700; font-size: 18px; }
+.projects summary:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 4px; }
+.projectWorkspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; padding-top: 16px; }
+.projectWorkspace input[type="color"] { width: 54px; padding: 5px; }
+.projectWorkspace textarea { min-width: 0; width: 100%; resize: vertical; padding: 10px 12px; border: 1px solid #456071; border-radius: 9px; background: #0a131c; color: #f5fbff; font-size: 16px; }
+.projectWorkspace textarea:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 3px; }
 
 @media (max-width: 720px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout, .projectWorkspace { grid-template-columns: minmax(0, 1fr); }
 }

@@ -50,10 +50,10 @@ export async function GET(request: Request, context: RouteContext<"/api/projects
     if (!result.success) return json({ error: "Invalid project." }, 400);
     const { id, name, description = "", instructions = "", color = "#3B82F6", icon = "folder" } = result.data;
     const { rows: [project] } = await database.query(`INSERT INTO echo_project (owner_id, id, name, description, instructions, color, icon)
-      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (owner_id, id) DO NOTHING RETURNING ${summary}`,
+      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (owner_id, id) DO NOTHING RETURNING ${summary}, instructions`,
     [owner, id, name, description, instructions, color, icon]);
     if (project) return json({ project }, 201);
-    const { rows: [existing] } = await database.query(`SELECT ${summary} FROM echo_project
+    const { rows: [existing] } = await database.query(`SELECT ${summary}, instructions FROM echo_project
       WHERE owner_id = $1 AND id = $2`, [owner, id]);
     return json({ project: existing });
   }
