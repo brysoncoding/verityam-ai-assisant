@@ -104,4 +104,10 @@ A maintenance worker now indexes uploaded text in PostgreSQL. File search matche
 
 The migration and repeat run passed. Two project files with the same search term returned distinct results, and the local provider received only its project’s excerpt. A fork preserved the source reference. Chromium verified search matches, no matches, text preview, removal and the source link, including the narrow file layout. Production file workers and live provider testing remain unconfigured.
 
-Next: export the account library, then continue model routing, scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Account library export
+
+The Account screen offers a profile download and a versioned library JSON download. The library export reads a consistent snapshot of the signed-in user’s profile, chats, branches and project records. Project file bytes and browser-only history stay outside the export.
+
+The production build and two-account HTTP suite passed, including export isolation and branch contents. Chromium downloaded and parsed the JSON through the signed-in screen and verified the narrow layout.
+
+Next: model routing, scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

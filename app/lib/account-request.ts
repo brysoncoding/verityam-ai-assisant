@@ -21,7 +21,7 @@ export async function accountRequest(request: Request) {
   if (expectedAccount !== null && expectedAccount !== owner) {
     return privateJson({ error: "Your Echo account changed. Reopen the page before continuing." }, 401);
   }
-  return { owner, database, reading };
+  return { owner, database, reading, user: session.user };
 }
 
 export async function readJson(request: Request) {

@@ -152,6 +152,21 @@ assert.equal((await change({ revision: 7, writeId: randomUUID(), projectId: null
 assert.deepEqual(await list(`project=${projectId}`), []);
 console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");
 
+const libraryExport = "/api/account/export?include=library";
+assert.equal((await request(libraryExport)).status, 401);
+const download = await request(libraryExport, { cookie: alice });
+assert.equal(download.status, 200);
+assert.equal(download.headers.get("content-disposition"), 'attachment; filename="echo-library.json"');
+assert.equal(download.headers.get("cache-control"), "no-store");
+const library = await download.json();
+assert.equal(library.profile.id, profile.id);
+assert.deepEqual(library.conversations.map(({ id }) => id).sort(), [id, branchId, nestedId, promotedId].sort());
+assert.deepEqual(library.conversations.find((chat) => chat.id === id).messages, [question, reply]);
+assert.deepEqual(library.projects.map(({ id, instructions }) => [id, instructions]), [[projectId, project.instructions]]);
+const foreignLibrary = await (await request(libraryExport, { cookie: bob })).json();
+assert.deepEqual(foreignLibrary.conversations, []);
+assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
+
 if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const question = (content) => ({ id: randomUUID(), role: "user", content });
   const associated = question("Summarize the harbor survey.");
