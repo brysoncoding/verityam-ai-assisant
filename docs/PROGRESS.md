@@ -86,4 +86,10 @@ The production build and repeat migration check passed. Disposable PostgreSQL an
 
 Each accepted conversation change records its write ID and payload fingerprint in the same transaction. A retry still succeeds if a later write has already advanced the conversation. Reusing that ID for different content returns a conflict. The old server returned 409 for the delayed retry; the new migration, production build and two-account suite passed with the same input.
 
-Next: wire the browser's pending message queue into the account library, then add live account replies. Editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Offline message sync
+
+Account chats can start or append a message without a connection. The browser keeps one pending message per existing chat in IndexedDB under its account ID and checks that the server session still matches before sending. The original write stays queued through transient failures. Conflicts preserve the text and let the user copy it or save it to a new chat without overwriting the other device’s changes. Transcripts already opened in the tab remain readable offline; a cold offline load and offline project or metadata edits are not supported.
+
+The production build passed. Chromium disconnected and reconnected with a queued message, confirmed a single server append, then recovered a second queued message into a new chat after another session changed the original. Inspected the desktop and narrow conflict states.
+
+Next: add live account replies and use forks for editing and regeneration. Keep this separate from the legacy tool-capable chat path. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

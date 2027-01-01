@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { readLocalChats, type ChatSession } from "../lib/local-chats";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 import Projects, { type ProjectSummary } from "./Projects";
+import { useConversationOutbox } from "./useConversationOutbox";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
@@ -30,6 +31,20 @@ export default function Library({ accountId }: { accountId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [creating, setCreating] = useState(false);
+  const openWhenSaved = useRef<string | null>(null);
+  const retained = useRef(new Map<string, Conversation>());
+
+  const onSynced = useCallback((id: string) => {
+    if (openWhenSaved.current === id) {
+      openWhenSaved.current = null;
+      setOpened(null);
+      setOpenId(id);
+    }
+    setRefresh((value) => value + 1);
+  }, []);
+  const outbox = useConversationOutbox(accountId, onSynced);
+  const { online } = outbox;
 
   const request = useCallback(async <T,>(path: string, init?: RequestInit, resource = "conversations"): Promise<T> => {
     const response = await fetch(`/api/${resource}${path}`, {
@@ -43,6 +58,7 @@ export default function Library({ accountId }: { accountId: string }) {
   const projectRequest = useCallback(<T,>(path: string, init?: RequestInit) => request<T>(path, init, "projects"), [request]);
 
   useEffect(() => {
+    if (!online) return;
     const controller = new AbortController();
     async function load() {
       const all = new Map<string, ProjectSummary>();
@@ -56,9 +72,10 @@ export default function Library({ accountId }: { accountId: string }) {
     }
     void load().catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [projectRefresh, projectRequest]);
+  }, [online, projectRefresh, projectRequest]);
 
   useEffect(() => {
+    if (!online) { setLoading(false); return; }
     const controller = new AbortController();
     const params = new URLSearchParams({ state: view === "saved" ? "active" : view, q: query, offset: String(offset) });
     if (view === "saved") params.set("saved", "true");
@@ -66,40 +83,72 @@ export default function Library({ accountId }: { accountId: string }) {
     setLoading(true);
     request<Listing>(`?${params}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setListing(data); })
-      .catch((failure: Error) => { if (!controller.signal.aborted) { setListing(null); setError(failure.message); } })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [offset, projectFilter, query, refresh, request, view]);
+  }, [offset, online, projectFilter, query, refresh, request, view]);
 
   useEffect(() => {
-    if (!openId) return;
+    if (!openId || !online) return;
     const controller = new AbortController();
     request<{ conversation: Conversation }>(`/${openId}`, { signal: controller.signal })
-      .then(({ conversation }) => { if (!controller.signal.aborted) setOpened(conversation); })
+      .then(({ conversation }) => {
+        if (!controller.signal.aborted) {
+          if (retained.current.size >= 16) retained.current.delete(retained.current.keys().next().value!);
+          retained.current.set(openId, conversation);
+          setOpened(conversation);
+        }
+      })
       .catch((failure: Error) => {
-        if (!controller.signal.aborted) { setOpened(null); setOpenId(null); setError(failure.message); }
+        if (!controller.signal.aborted) {
+          if (!(failure instanceof TypeError)) { retained.current.delete(openId); setOpened(null); setOpenId(null); }
+          setError(failure.message);
+        }
       });
     return () => controller.abort();
-  }, [openId, refresh, request]);
+  }, [openId, online, refresh, request]);
 
   const root = opened?.rootId ?? opened?.id;
   useEffect(() => {
-    if (!root) return;
+    if (!root || !online) return;
     const controller = new AbortController();
     request<{ branches: Summary[]; nextOffset: number | null }>(`/${root}/branches`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setTree({ root, ...result }); })
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [root, refresh, request]);
+  }, [root, online, refresh, request]);
 
   const currentTree = tree?.root === root ? tree : null;
   const branches = currentTree?.branches ?? [];
 
   function openConversation(id: string) {
     if (openId === id) return;
+    const cached = retained.current.get(id);
+    if (!online && !cached) { setError("Open this transcript when you’re back online."); return; }
+    openWhenSaved.current = null;
+    setCreating(false);
     setError("");
-    setOpened(null);
+    setOpened(cached ?? null);
     setOpenId(id);
+  }
+
+  async function saveMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const content = String(new FormData(form).get("message") ?? "").trim().toWellFormed();
+    if (busy || (!creating && opened?.state !== "active")) return;
+    if (!content || content.includes("\0")) { setError("Enter a message without empty or unsupported characters."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const id = await outbox.queue(content, creating ? undefined : opened ?? undefined);
+      if (creating) { openWhenSaved.current = id; setCreating(false); }
+      form.reset();
+    } catch (failure) {
+      setError(failure instanceof DOMException && failure.name === "ConstraintError"
+        ? "There’s already a pending message for this chat. Wait for it to sync first."
+        : "Echo couldn’t save this message on the browser. Your draft is still here.");
+    } finally { setBusy(false); }
   }
 
   async function loadBranches() {
@@ -233,9 +282,34 @@ export default function Library({ accountId }: { accountId: string }) {
     </section>
     <Projects accountId={accountId} projects={projects} request={projectRequest} onChange={() => setProjectRefresh((value) => value + 1)} />
     <div className={`${styles.panel} ${library.list}`}>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {(error || outbox.error) && <p className={styles.error} role="alert">{error || outbox.error}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       <h2>Account library</h2>
+      <button type="button" className={styles.primary} disabled={busy} onClick={() => {
+        openWhenSaved.current = null;
+        setCreating(true); setOpenId(null); setOpened(null); setError("");
+      }}>New account chat</button>
+      {!online && <p className={styles.notice} role="status">Offline. Opened chats are available in this tab. New messages sync when you reconnect.</p>}
+      {outbox.pending.length > 0 && <section aria-label="Pending messages" className={styles.section}>
+        <h3>Pending messages</h3>
+        <ul className={library.projectFileList}>{outbox.pending.map((send) => <li key={send.id}>
+          <p><strong>{send.title}</strong> · {outbox.problems[send.id] ? "Needs attention" : "Waiting to sync"}</p>
+          <p>{send.content}</p>
+          {outbox.problems[send.id] && <p className={styles.error}>{outbox.problems[send.id].text}</p>}
+          <div className={library.actions}>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => {
+              void navigator.clipboard.writeText(send.content).then(() => setNotice("Message copied."), () => setError("Select the message text to copy it."));
+            }}>Copy message</button>
+            {outbox.problems[send.id]?.canCopyToNew && <button type="button" className={styles.secondary} disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { openWhenSaved.current = await outbox.queue(send.content, undefined, send); }
+              catch { setError("Couldn’t save a separate chat. Your message is still pending."); }
+              finally { setBusy(false); }
+            }}>Save as new chat</button>}
+          </div>
+        </li>)}</ul>
+        <button type="button" className={styles.secondary} disabled={!online || busy} onClick={outbox.retry}>Retry sync</button>
+      </section>}
       <form className={`${styles.form} ${library.search}`} onSubmit={search}>
         <label>Search chats<input type="search" maxLength={160} value={searchText} onChange={(event) => setSearchText(event.target.value)} /></label>
         <button type="submit" className={styles.secondary}>Search</button>
@@ -318,7 +392,15 @@ export default function Library({ accountId }: { accountId: string }) {
               aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>}
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
-      </> : <><h2>Transcript</h2><p>{openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
+      </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2><p>{creating
+        ? "Your message is saved to your Echo account when online. Replies aren’t available in the account library yet."
+        : openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
+      {(creating || opened?.state === "active") && <form key={opened?.id ?? "new"} className={`${styles.form} ${library.composer}`} onSubmit={saveMessage}>
+        <label>Message<textarea name="message" required maxLength={64000} rows={3} /></label>
+        <button type="submit" className={styles.primary} disabled={busy || outbox.pending.some(({ conversationId }) => conversationId === opened?.id)}>
+          {online ? "Save message" : "Queue message"}
+        </button>
+      </form>}
     </section>
   </div>;
 }
