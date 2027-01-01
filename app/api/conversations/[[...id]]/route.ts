@@ -16,6 +16,10 @@ const message = z.strictObject({
 const transcript = z.array(message).max(500).refine((messages) =>
   new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
 const createBody = z.strictObject({ id: z.uuid(), title: title.optional(), messages: transcript });
+const forkBody = z.strictObject({ id: z.uuid(), title: title.optional(), revision: z.number().int().positive(),
+  through: z.uuid().nullable(), append: transcript.optional() });
+const promoteBody = forkBody.omit({ through: true, append: true })
+  .transform((data) => ({ ...data, through: null, append: [] }));
 const patchBody = z.strictObject({
   revision: z.number().int().min(1).max(2147483646),
   writeId: z.uuid(),
@@ -33,7 +37,8 @@ const listQuery = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 const summary = `id, title, state, pinned, saved, revision, created_at AS "createdAt",
-  updated_at AS "updatedAt", deleted_at AS "deletedAt"`;
+  updated_at AS "updatedAt", deleted_at AS "deletedAt", root_id AS "rootId",
+  source_id AS "sourceId", fork_after_id AS "forkAfterId"`;
 
 function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers: noStore });
@@ -59,18 +64,21 @@ async function handle(request: Request, segments: string[] | undefined) {
     return json({ error: "Your Echo account changed. Reopen conversations before continuing." }, 401);
   }
   const id = segments?.[0];
-  if (segments && (segments.length !== 1 || !z.uuid().safeParse(id).success)) {
+  const operation = segments?.[1];
+  const reading = method === "GET" || method === "HEAD";
+  if (segments && (!z.uuid().safeParse(id).success || segments.length > 2 || (operation &&
+    !(reading && operation === "branches") && !(method === "POST" && (operation === "fork" || operation === "promote"))))) {
     return json({ error: "Conversation not found." }, 404);
   }
 
   const url = new URL(request.url);
-  if (method === "GET" || method === "HEAD") {
+  if (reading) {
     if (!id) {
       const filters = listQuery.safeParse(Object.fromEntries(url.searchParams));
       if (!filters.success) return json({ error: "Invalid search filters." }, 400);
       const { state, q, saved, offset } = filters.data;
       const { rows } = await database.query(`SELECT ${summary} FROM echo_conversation
-        WHERE owner_id = $1 AND state = $2 AND ($3::boolean IS NULL OR saved = $3)
+        WHERE owner_id = $1 AND root_id IS NULL AND state = $2 AND ($3::boolean IS NULL OR saved = $3)
           AND ($4::text = '' OR strpos(lower(title), lower($4)) > 0 OR EXISTS (
             SELECT 1 FROM jsonb_array_elements(messages) AS entry
             WHERE strpos(lower(entry->>'content'), lower($4)) > 0))
@@ -79,9 +87,17 @@ async function handle(request: Request, segments: string[] | undefined) {
       return json({ conversations: rows.slice(0, 50), nextOffset: rows.length > 50 ? offset + 50 : null });
     }
 
-    const { rows: [conversation] } = await database.query(`SELECT ${summary}, messages
+    const { rows: [conversation] } = await database.query(`SELECT ${summary}${operation ? "" : ", messages"}
       FROM echo_conversation WHERE owner_id = $1 AND id = $2`, [owner, id]);
     if (!conversation) return json({ error: "Conversation not found." }, 404);
+    if (operation === "branches") {
+      const page = listQuery.shape.offset.safeParse(url.searchParams.get("offset") ?? 0);
+      if (!page.success) return json({ error: "Invalid branch page." }, 400);
+      const { rows } = await database.query(`SELECT ${summary} FROM echo_conversation
+        WHERE owner_id = $1 AND root_id = $2 AND state <> 'deleted'
+        ORDER BY created_at, id LIMIT 51 OFFSET $3`, [owner, conversation.rootId ?? id, page.data]);
+      return json({ branches: rows.slice(0, 50), nextOffset: rows.length > 50 ? page.data + 50 : null });
+    }
     const format = url.searchParams.get("export");
     if (format === null) return json({ conversation });
     if (format === "json") return Response.json({ conversation }, {
@@ -96,7 +112,7 @@ async function handle(request: Request, segments: string[] | undefined) {
     return json({ error: "Use JSON or Markdown export." }, 400);
   }
 
-  if ((method === "POST") === Boolean(id)) return json({ error: "Conversation route not found." }, 404);
+  if (!operation && (method === "POST") === Boolean(id)) return json({ error: "Conversation route not found." }, 404);
   if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json" || !request.body) {
     return json({ error: "Send a JSON request body." }, 415);
   }
@@ -121,6 +137,48 @@ async function handle(request: Request, segments: string[] | undefined) {
     return json({ error: "Invalid JSON request." }, 400);
   } finally {
     reader.releaseLock();
+  }
+
+  if (operation) {
+    const fork = operation === "fork";
+    const parsed = (fork ? forkBody : promoteBody).safeParse(input);
+    if (!parsed.success || parsed.data.id.toLowerCase() === id?.toLowerCase()) {
+      return json({ error: "Invalid conversation copy." }, 400);
+    }
+    const { id: newId, revision, title, append } = parsed.data;
+    const through = parsed.data.through?.toLowerCase() ?? null;
+    const { rows: [existing] } = await database.query(`SELECT ${summary} FROM echo_conversation
+      WHERE owner_id = $1 AND id = $2`, [owner, newId]);
+    if (existing) {
+      if (existing.sourceId === id?.toLowerCase() && Boolean(existing.rootId) === fork && existing.forkAfterId === through) {
+        return json({ conversation: existing });
+      }
+      return json({ error: "This conversation ID is already in use." }, 409);
+    }
+    const { rows: [source] } = await database.query(`SELECT ${summary}, messages FROM echo_conversation
+      WHERE owner_id = $1 AND id = $2`, [owner, id]);
+    if (!source) return json({ error: "Conversation not found." }, 404);
+    if (source.state !== "active" || source.revision !== revision || (!fork && !source.rootId)) {
+      return json({ error: "Open the current conversation before copying it." }, 409);
+    }
+    const original = source.messages as z.infer<typeof transcript>;
+    const end = through ? original.findIndex(({ id }) => id.toLowerCase() === through) : -1;
+    if (through && end < 0) return json({ error: "The fork point isn’t in this conversation." }, 400);
+    const messages = fork ? [...original.slice(0, end + 1), ...(append ?? [])] : original;
+    const serialized = JSON.stringify(messages);
+    if (!transcript.safeParse(messages).success || new TextEncoder().encode(serialized).byteLength > 2 * maxBodyBytes) {
+      return json({ error: "This conversation copy is too large or contains duplicate messages." }, 400);
+    }
+    const { rows: [created] } = await database.query(`INSERT INTO echo_conversation
+      (owner_id, id, title, messages, root_id, source_id, fork_after_id)
+      SELECT owner_id, $3, $5, $6, $7, id, $8 FROM echo_conversation AS source
+      WHERE owner_id = $1 AND id = $2 AND revision = $4 AND state = 'active'
+        AND (root_id IS NULL OR EXISTS (SELECT 1 FROM echo_conversation AS root
+          WHERE root.owner_id = source.owner_id AND root.id = source.root_id AND root.state = 'active'))
+      ON CONFLICT (owner_id, id) DO NOTHING RETURNING ${summary}`,
+    [owner, id, newId, revision, title ?? source.title, serialized, fork ? source.rootId ?? source.id : null, through]);
+    if (!created) return json({ error: "Conversation changed. Reload before retrying." }, 409);
+    return json({ conversation: created }, 201);
   }
 
   if (method === "POST") {

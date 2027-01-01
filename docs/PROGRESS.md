@@ -56,4 +56,10 @@ Signed-in users can open the conversation library from Account, choose which cha
 
 The production build and two-account API test passed. Chromium verified the sign-in gate, no upload on opening the library or picker, import of just one selected chat, preservation of local chats and memory, repeated import without duplication, and trash and restore. Inspected the desktop empty and selected states and the narrow picker.
 
-Next: add immutable branch points, scoped projects and offline sync. The temporary staging portal still serves the account checkpoint; the library is only in the development checkout.
+## 2027-01-01 · Conversation fork API
+
+Forks copy a prefix of the requested conversation revision and keep the original transcript intact. Branches retain their root and immediate source, so nested forks stay under the same conversation rather than appearing as unrelated chats. Promotion copies a branch into an independent conversation. The explicit snapshot avoids replaying edits against an evolving source.
+
+The additive migration applied and skipped on rerun. The production build and two-account HTTP test passed, including wrong-account access, stale revisions, invalid fork points, repeated fork and promotion requests, nested lineage, and unchanged source messages.
+
+Next: expose branching in the conversation library, then add scoped projects and offline sync. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; these conversation changes are local.

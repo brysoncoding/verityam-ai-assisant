@@ -89,4 +89,33 @@ for (const [revision, state] of [[3, "archived"], [4, "deleted"], [5, "active"]]
   if (state !== "active") assert.deepEqual(await list("state=active"), []);
 }
 assert.deepEqual((await (await request(detail, { cookie: alice })).json()).conversation.messages, [question, reply]);
-console.log("Conversation API passed: ownership, replay and concurrent writes, history, exports, search, and recovery.");
+
+const revised = { id: randomUUID(), role: "assistant", content: "Cluster by depth and time of day." };
+const branchId = randomUUID();
+const fork = { method: "POST", cookie: alice, body: { id: branchId, revision: 6, through: question.id, append: [revised] } };
+assert.equal((await request(`${detail}/fork`, { ...fork, cookie: bob })).status, 404);
+assert.equal((await request(`${detail}/fork`, { ...fork, body: { ...fork.body, revision: 5 } })).status, 409);
+assert.equal((await request(`${detail}/fork`, { ...fork, body: { ...fork.body, through: randomUUID() } })).status, 400);
+assert.equal((await request(`${detail}/fork`, fork)).status, 201);
+assert.equal((await request(`${detail}/fork`, fork)).status, 200);
+const branch = async (id) => (await (await request(`${root}/${id}`, { cookie: alice })).json()).conversation;
+assert.deepEqual((await branch(id)).messages, [question, reply]);
+assert.deepEqual((await branch(branchId)).messages, [question, revised]);
+
+const nestedId = randomUUID();
+assert.equal((await request(`${root}/${branchId}/fork`, {
+  method: "POST", cookie: alice, body: { id: nestedId, revision: 1, through: revised.id },
+})).status, 201);
+assert.equal((await request(`${detail}/branches`, { cookie: bob })).status, 404);
+const { branches } = await (await request(`${detail}/branches`, { cookie: alice })).json();
+assert.deepEqual(branches.map(({ id, rootId, sourceId }) => [id, rootId, sourceId]), [[branchId, id, id], [nestedId, id, branchId]]);
+assert.deepEqual((await list("state=active")).map(({ id }) => id), [id]);
+
+const promotedId = randomUUID();
+const promote = { method: "POST", cookie: alice, body: { id: promotedId, revision: 1 } };
+assert.equal((await request(`${root}/${nestedId}/promote`, promote)).status, 201);
+assert.equal((await request(`${root}/${nestedId}/promote`, promote)).status, 200);
+assert.equal((await branch(promotedId)).rootId, null);
+assert.deepEqual((await branch(promotedId)).messages, [question, revised]);
+assert.deepEqual((await list("state=active")).map(({ id }) => id), [id, promotedId]);
+console.log("Conversation API passed: ownership, replay and concurrent writes, history, exports, recovery, nested forks, and promotion.");
