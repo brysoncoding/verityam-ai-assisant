@@ -74,6 +74,12 @@ The project migration applied and skipped on rerun. The production build and two
 
 ## 2027-01-01 · Project library
 
-Added project creation and editing to the account library, project assignment on root chats, and a project filter. Chromium verified saved instructions after reopening a project, editing, assignment and filtering. The desktop and narrow layouts were inspected.
+Added project creation and editing to the account library, project assignment on root chats, and a project filter. Chromium verified project creation, saved instructions, editing, assignment and filtering. The desktop and narrow layouts were inspected.
 
-Next: add project files and offline sync. Live chat editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Private project files
+
+Project owners can upload, preview, download and remove UTF-8 text files. PostgreSQL reserves a private object key before the upload, so retries with identical bytes reuse the record and abandoned uploads can be cleaned up. Removal and account deletion enqueue object cleanup in the same database transaction. Files aren’t used as model context yet.
+
+The production build and repeat migration check passed. Disposable PostgreSQL and Moto verified size and format limits, same-account project boundaries, concurrent upload replay, exact download bytes, deletion and cleanup of abandoned uploads without touching live files. Chromium verified preview and confirmed removal; desktop and narrow layouts were inspected. A real private bucket, scheduled cleanup and backup/restore verification remain for staging.
+
+Next: offline sync and live account chat. Editing and regeneration still need to use forks. Keep regeneration away from the legacy tool-capable chat path until it can generate a reply without replaying external actions. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

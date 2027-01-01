@@ -3,12 +3,14 @@
 import { useRef, useState, type FormEvent } from "react";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
+import ProjectFiles from "./ProjectFiles";
 
 export type ProjectSummary = { id: string; name: string; description: string; color: string; icon: string; revision: number };
 type Project = ProjectSummary & { instructions: string };
 export type ProjectRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
-export default function Projects({ projects, request, onChange }: {
+export default function Projects({ accountId, projects, request, onChange }: {
+  accountId: string;
   projects: ProjectSummary[];
   request: ProjectRequest;
   onChange: () => void;
@@ -92,6 +94,7 @@ export default function Projects({ projects, request, onChange }: {
         {notice && <p className={styles.notice} role="status">{notice}</p>}
         <button type="submit" className={styles.primary} disabled={busy}>{current ? "Save project" : "Create project"}</button>
       </form>
+      {current && <ProjectFiles key={current.id} projectId={current.id} accountId={accountId} />}
     </div>
   </details>;
 }

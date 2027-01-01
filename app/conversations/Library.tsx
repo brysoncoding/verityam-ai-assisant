@@ -231,7 +231,7 @@ export default function Library({ accountId }: { accountId: string }) {
         </button>
       </> : <p>No saved chats were found in this browser.</p>)}
     </section>
-    <Projects projects={projects} request={projectRequest} onChange={() => setProjectRefresh((value) => value + 1)} />
+    <Projects accountId={accountId} projects={projects} request={projectRequest} onChange={() => setProjectRefresh((value) => value + 1)} />
     <div className={`${styles.panel} ${library.list}`}>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}

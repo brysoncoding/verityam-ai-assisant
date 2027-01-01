@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "db:migrate": "node-pg-migrate up --envPath .env.local"
+    "db:migrate": "node-pg-migrate up --envPath .env.local",
+    "files:cleanup": "node --env-file-if-exists=.env.local scripts/cleanup-project-files.mjs"
   },
   "dependencies": {
     "@ai-sdk/groq": "latest",
     "@ai-sdk/react": "latest",
+    "@aws-sdk/client-s3": "3.1200.0",
     "@modelcontextprotocol/server": "^2.0.0",
     "ai": "latest",
     "better-auth": "1.7.32",

@@ -28,3 +28,9 @@ Without account configuration, the PWA and existing routes continue to work and 
 ## Verify conversation ownership and retries
 
 Serve the build with a fresh disposable database, local SMTP capture, and `BETTER_AUTH_URL=http://127.0.0.1:53002`. Run `node tests/conversations.mjs` with `ECHO_TEST_MAILBOX` pointing at the mail sink's Unix socket. The test creates two verified `.test` users and checks the public API for ownership, concurrent updates, retried writes, recoverable deletion and exports. Use a fresh database each run; the script leaves its disposable rows in place.
+
+## Verify project files
+
+Create a private, environment-specific S3-compatible bucket and set the `ECHO_FILES_*` variables from `.env.example`. Grant access only to the `echo/project-files/` prefix; the web app needs `PutObject` and `GetObject`, and the cleanup job needs `DeleteObject`. Keep public access disabled. Run the conversation test with `ECHO_TEST_PROJECT_FILES=1` against disposable accounts, database and object storage.
+
+Run `npm run files:cleanup` on a maintenance worker using Node 22.18 or newer. The job expires abandoned uploads after one day and deletes objects queued by file or account deletion after a one-minute grace period. A storage failure leaves the deletion queued. Monitor job failures and queue age. For a versioned bucket, configure noncurrent-version retention separately so account deletion does not leave older copies indefinitely.

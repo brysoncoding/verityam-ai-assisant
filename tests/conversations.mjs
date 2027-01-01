@@ -146,3 +146,43 @@ assert.deepEqual((await list("project=none")).map(({ id }) => id), [promotedId])
 assert.equal((await change({ revision: 7, writeId: randomUUID(), projectId: null })).status, 200);
 assert.deepEqual(await list(`project=${projectId}`), []);
 console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");
+
+if (process.env.ECHO_TEST_PROJECT_FILES === "1") {
+  const files = `/api/project-files/${projectId}`;
+  const fileId = randomUUID();
+  const file = `${files}/${fileId}`;
+  const name = "Station élan.txt";
+  const sample = Buffer.from("East station\r\nSalinity: 31‰\n");
+  const upload = (body, { path = file, cookie = alice, filename = name, from = origin } = {}) => fetch(
+    `${origin}${path}?${new URLSearchParams({ name: filename })}`,
+    { method: "PUT", headers: { Origin: from, Cookie: cookie, "Content-Type": "application/octet-stream" }, body },
+  );
+  assert.equal((await request(files)).status, 401);
+  assert.equal((await request(files, { cookie: bob })).status, 404);
+  assert.equal((await upload(sample, { cookie: bob })).status, 404);
+  assert.equal((await upload(sample, { from: "https://different.example" })).status, 403);
+  assert.equal((await upload(sample, { filename: "../record.txt" })).status, 400);
+  assert.equal((await upload(Buffer.from([0xff, 0xfe]))).status, 400);
+  const limit = 2 * 1024 * 1024;
+  assert.equal((await upload(Buffer.alloc(limit + 1, 65))).status, 413);
+  const responses = await Promise.all([upload(sample), upload(sample)]);
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 201]);
+  assert.equal((await upload(Buffer.from("Changed content"))).status, 409);
+  const listing = await (await request(files, { cookie: alice })).json();
+  assert.deepEqual(listing.files.map(({ id, name, byteLength }) => [id, name, byteLength]), [[fileId, name, sample.length]]);
+  assert.equal(Object.hasOwn(listing.files[0], "object_key"), false);
+  const sibling = randomUUID();
+  assert.equal((await request(projects, { method: "POST", cookie: alice, body: { id: sibling, name: "Sibling project" } })).status, 201);
+  assert.equal((await request(`/api/project-files/${sibling}/${fileId}`, { cookie: alice })).status, 404);
+  assert.equal((await request(file, { cookie: bob })).status, 404);
+  assert.equal((await request(file, { method: "DELETE", cookie: bob })).status, 404);
+  const downloaded = await request(file, { cookie: alice });
+  assert.equal(downloaded.status, 200);
+  assert.equal(downloaded.headers.get("cache-control"), "no-store");
+  assert.match(downloaded.headers.get("content-disposition"), /filename\*=UTF-8''Station%20%C3%A9lan.txt/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), sample);
+  assert.equal((await request(file, { method: "DELETE", cookie: alice })).status, 204);
+  assert.equal((await request(file, { cookie: alice })).status, 404);
+  assert.deepEqual((await (await request(files, { cookie: alice })).json()).files, []);
+  console.log("Project files passed: project isolation, validation, concurrent upload replay, exact download and removal.");
+}
