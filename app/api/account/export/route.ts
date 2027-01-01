@@ -23,6 +23,9 @@ export async function GET(request: Request) {
       FROM echo_conversation WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 1`],
     ["projects", `SELECT id, name, description, instructions, color, icon, revision, created_at AS "createdAt", updated_at AS "updatedAt"
       FROM echo_project WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 25`],
+    ["memories", `SELECT id, content, conversation_id AS "conversationId", project_id AS "projectId", revision,
+      created_at AS "createdAt", updated_at AS "updatedAt" FROM echo_memory
+      WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 25`],
   ];
   const acquired = await database.connect().catch(() => null);
   if (!acquired) return privateJson({ error: "Echo couldn’t start the library export." }, 503);

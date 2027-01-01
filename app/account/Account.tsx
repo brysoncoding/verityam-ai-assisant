@@ -240,7 +240,7 @@ function AccountDetails({ session, canDelete }: { session: Session; canDelete: b
     </section>
     <section className={styles.section} aria-labelledby="account-data">
       <h3 id="account-data">Account data</h3>
-      <p>Open your account conversations or copy selected chats from this browser. The library export includes your profile, account chats, branches and projects. Download project files separately.</p>
+      <p>Open your account conversations or copy selected chats from this browser. The library export includes your profile, account chats, branches, projects and saved memories. Download project files separately.</p>
       <Link className={styles.secondary} href="/conversations">Open conversations</Link>
       <a className={styles.secondary} href="/api/account/export" download>Download profile</a>
       <a className={styles.secondary} href="/api/account/export?include=library" download>Download library</a>

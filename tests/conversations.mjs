@@ -152,6 +152,36 @@ assert.equal((await change({ revision: 7, writeId: randomUUID(), projectId: null
 assert.deepEqual(await list(`project=${projectId}`), []);
 console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");
 
+const memoryPath = "/api/memories";
+const addMemory = (scope, content, cookie = alice, id = randomUUID()) => request(memoryPath, {
+  method: "POST", cookie, body: { id, scope, content },
+});
+const scope = { kind: "project", id: projectId };
+const [personal, projectMemory, chatMemory, foreignMemory] = await Promise.all([
+  addMemory({ kind: "personal" }, "Private chart preference"),
+  addMemory(scope, "Report measurements in knots"),
+  addMemory({ kind: "conversation", id }, "Root transcript only"),
+  addMemory({ kind: "personal" }, "Bob’s private note", bob),
+].map(async (response) => {
+  const result = await response;
+  assert.equal(result.status, 201);
+  return (await result.json()).memory;
+}));
+assert.equal((await addMemory(scope, projectMemory.content, alice, projectMemory.id)).status, 200);
+assert.equal((await addMemory(scope, "Different content", alice, projectMemory.id)).status, 409);
+assert.equal((await addMemory(scope, "Wrong owner", bob)).status, 404);
+assert.equal((await addMemory({ kind: "conversation", id }, "Wrong owner", bob)).status, 404);
+const memoriesFor = async (chat) => (await (await request(`${memoryPath}?conversationId=${chat}`, { cookie: alice })).json()).memories;
+assert.deepEqual((await memoriesFor(id)).map(({ id }) => id).sort(), [personal.id, chatMemory.id].sort());
+assert.deepEqual((await memoriesFor(nestedId)).map(({ id }) => id), [personal.id]);
+assert.equal((await request(`${memoryPath}/${personal.id}`, { cookie: bob })).status, 404);
+const reviseMemory = (method, body, cookie = alice) => request(`${memoryPath}/${personal.id}`, { method, body, cookie });
+assert.equal((await reviseMemory("PATCH", { revision: 1, content: "Private chart colors" })).status, 200);
+assert.equal((await reviseMemory("DELETE", { revision: 1 })).status, 409);
+assert.equal((await reviseMemory("DELETE", { revision: 2 }, bob)).status, 404);
+assert.equal((await reviseMemory("DELETE", { revision: 2 })).status, 200);
+assert.equal((await request(`${memoryPath}/${personal.id}`, { cookie: alice })).status, 404);
+
 const libraryExport = "/api/account/export?include=library";
 assert.equal((await request(libraryExport)).status, 401);
 const download = await request(libraryExport, { cookie: alice });
@@ -163,13 +193,15 @@ assert.equal(library.profile.id, profile.id);
 assert.deepEqual(library.conversations.map(({ id }) => id).sort(), [id, branchId, nestedId, promotedId].sort());
 assert.deepEqual(library.conversations.find((chat) => chat.id === id).messages, [question, reply]);
 assert.deepEqual(library.projects.map(({ id, instructions }) => [id, instructions]), [[projectId, project.instructions]]);
+assert.deepEqual(library.memories.map(({ id }) => id).sort(), [projectMemory.id, chatMemory.id].sort());
 const foreignLibrary = await (await request(libraryExport, { cookie: bob })).json();
 assert.deepEqual(foreignLibrary.conversations, []);
 assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
+assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]);
 
 if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const question = (content) => ({ id: randomUUID(), role: "user", content });
-  const associated = question("Summarize the harbor survey.");
+  const associated = question("Summarize the harbor survey. fixture memory");
   const plain = question("Summarize the coastal survey.");
   const stopped = question("pause fixture");
   const failed = question("fixture error");
@@ -192,10 +224,16 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const replyBody = (messageId, revision = 1) => ({ messageId, revision, replyId: randomUUID(), choice: "groq-reasoning", providers: ["Groq"] });
   const generate = (id, body, cookie = alice) => request(`/api/conversation-reply/${id}`, { method: "POST", body, cookie });
   const framesOf = async (reply) => (await reply.text()).trim().split("\n").map((frame) => JSON.parse(frame));
-  const scoped = replyBody(associated.id);
+  const ref = ({ id, revision }) => ({ id, revision });
+  assert.deepEqual((await memoriesFor(branchId)).map(({ id }) => id), [projectMemory.id]);
+  const scoped = { ...replyBody(associated.id), memories: [ref(projectMemory)] };
   assert.equal((await generate(branchId, scoped, bob)).status, 404);
   assert.equal((await generate(branchId, replyBody(plain.id))).status, 409);
-  for (const [id, input, expected] of [[branchId, scoped, "project instructions applied."],
+  for (const invalid of [ref(chatMemory), ref(foreignMemory), { ...ref(projectMemory), revision: 2 }]) {
+    assert.equal((await generate(branchId, { ...scoped, memories: [invalid] })).status, 409);
+  }
+  assert.equal((await generate(withoutProject, { ...replyBody(plain.id), memories: [ref(projectMemory)] })).status, 409);
+  for (const [id, input, expected] of [[branchId, scoped, "correct scoped memory."],
     [withoutProject, replyBody(plain.id), "no project instructions."]]) {
     const reply = await generate(id, input);
     assert.equal(reply.status, 200);

@@ -28,7 +28,10 @@ createServer(async (request, response) => {
       response.end("data: [DONE]\n\n");
       return;
     }
-    send({ content: message.includes("fixture source check")
+    send({ content: message.includes("fixture memory")
+      ? (system.includes("Report measurements in knots") && system.includes("Group readings by station.")
+        && !system.includes("Root transcript only") && !system.includes("Bob’s private note") ? "correct scoped memory." : "wrong scoped memory.")
+      : message.includes("fixture source check")
       ? (system.includes("Salinity: 31‰") && !system.includes("western basin") ? "correct source excerpt." : "wrong source excerpt.")
       : (system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions.") });
     send({}, "stop");

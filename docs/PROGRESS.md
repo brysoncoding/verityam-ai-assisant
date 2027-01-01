@@ -116,4 +116,10 @@ Account replies offer Auto for everyday, coding and reasoning tasks, plus manual
 
 The production build and two-provider HTTP fixture suite passed. It checked context scope, fallback, partial output, cancellation and attribution through forks. Chromium verified the disclosure and manual failure on a narrow layout, then switched to Auto and saw the fallback and saved provider label. No live providers received chat data.
 
-Next: scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Explicit scoped memory
+
+In an active account chat, people can save, edit and forget personal, chat or project memories. An unopened or unselected memory never enters a provider request. Up to four exact memory revisions can be shared for one reply. Chat memories stay on the exact transcript; project memories follow the root’s project into branches. Saved memories are included in the account library download.
+
+The production build and repeat migration check passed. The two-account HTTP suite verified scope isolation, revision conflicts, forgetting, export isolation and selected memory delivery to a local provider. Chromium verified remembering, editing, selecting for one reply and forgetting without changing the transcript, including the narrow confirmation state.
+
+Next: inspectable context, task notes, scoped tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
