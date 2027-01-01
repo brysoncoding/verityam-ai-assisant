@@ -36,4 +36,10 @@ Added the Account entry in Settings and the `/account` screens for registration,
 
 Production build passed. Chromium checks against PostgreSQL and the local SMTP sink covered signup, unverified sign-in, verification, two browser sessions, device revocation, profile export, password mismatch and reset, both cancellation paths, deletion and preservation of browser-local memory. Desktop and 390 px Chromium views were inspected, including unconfigured accounts. HTTP checks verified identity-only Google authorization URL, no referrers or caching on the account page, and HTTP 404 on the old deletion callback.
 
-Next: verify real Google callback and SMTP delivery in staging with an identity-only OAuth client and staging database/mail configuration. Then add account-owned conversations and an explicit local-history import. Nothing in this stage was deployed.
+## 2027-01-01 · Private sign-in staging
+
+Ran the production build from `8b906fa` behind a private Amp HTTPS portal with a disposable PostgreSQL 17 database and a local SMTP sink. Only the web app has a portal. The test mailbox is accessible over a local Unix socket. The database migration applied and skipped on rerun.
+
+Chromium at the staging origin verified that unconfirmed accounts could not sign in, the captured verification link returned to `/account` without its token, and verified sign-in set a Secure, HttpOnly, SameSite=Lax session cookie for the staging host. The session survived a reload and granted the correct profile export; signing out made the export return HTTP 401 again. This temporary environment stays with the orb and holds only disposable data. No production changes or external email delivery took place.
+
+Next: use a staging-only identity OAuth client and SMTP provider to verify the full Google callback and delivery to an approved test inbox. Then add account-owned conversations and an explicit local-history import.
