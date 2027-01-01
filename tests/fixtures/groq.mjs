@@ -3,14 +3,16 @@ import { setTimeout as delay } from "node:timers/promises";
 
 createServer(async (request, response) => {
   try {
-    if (request.url !== "/openai/v1/chat/completions" || request.method !== "POST") throw new Error("Unexpected route");
+    const openai = request.url === "/v1/chat/completions";
+    if ((!openai && request.url !== "/openai/v1/chat/completions") || request.method !== "POST") throw new Error("Unexpected route");
     let raw = "";
     for await (const chunk of request) raw += chunk;
     const input = JSON.parse(raw);
     const message = input.messages.at(-1).content;
     const system = input.messages.find(({ role }) => role === "system")?.content ?? "";
-    if (!input.stream || input.tools?.length || input.model !== "openai/gpt-oss-120b") throw new Error("Unexpected model request");
-    if (message.includes("fixture error")) {
+    const models = openai ? ["gpt-4.1-mini"] : ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+    if (!input.stream || input.tools?.length || !models.includes(input.model)) throw new Error("Unexpected model request");
+    if (!openai && message.includes("fixture error")) {
       response.writeHead(503, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ error: { message: "Fixture unavailable" } }));
       return;
@@ -19,8 +21,13 @@ createServer(async (request, response) => {
     const send = (delta, reason = null) => response.write(`data: ${JSON.stringify({ id: "echo-fixture-reply", object: "chat.completion.chunk",
       created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason: reason }] })}\n\n`);
     send({ role: "assistant", content: "Fixture reply: " });
-    await delay(message.includes("pause fixture") ? 5500 : 350);
+    await delay(message.includes("pause fixture") ? 5500 : openai && message.includes("fixture error") ? 1800 : 350);
     if (response.destroyed) return;
+    if (!openai && message.includes("fixture partial")) {
+      send({}, "content_filter");
+      response.end("data: [DONE]\n\n");
+      return;
+    }
     send({ content: message.includes("fixture source check")
       ? (system.includes("Salinity: 31‰") && !system.includes("western basin") ? "correct source excerpt." : "wrong source excerpt.")
       : (system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions.") });

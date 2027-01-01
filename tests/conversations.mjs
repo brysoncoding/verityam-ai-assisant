@@ -173,7 +173,13 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const plain = question("Summarize the coastal survey.");
   const stopped = question("pause fixture");
   const failed = question("fixture error");
-  const [withProject, withoutProject, interrupted, unavailable] = await Promise.all([associated, plain, stopped, failed].map(async (message) => {
+  const fallback = question("fixture error, use the disclosed backup");
+  const coding = question("Explain this code sample.");
+  const partial = question("fixture partial");
+  const dual = process.env.ECHO_TEST_MODEL_ROUTING === "1";
+  const [withProject, withoutProject, interrupted, unavailable, backup, code, truncated] = await Promise.all([
+    associated, plain, stopped, failed, ...(dual ? [fallback, coding, partial] : []),
+  ].map(async (message) => {
     const id = randomUUID();
     assert.equal((await request(root, { method: "POST", cookie: alice, body: { id, messages: [message] } })).status, 201);
     return id;
@@ -183,8 +189,9 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const branchId = randomUUID();
   assert.equal((await request(`${root}/${withProject}/fork`, { method: "POST", cookie: alice,
     body: { id: branchId, revision: 2, through: associated.id } })).status, 201);
-  const replyBody = (messageId, revision = 1) => ({ messageId, revision, replyId: randomUUID() });
+  const replyBody = (messageId, revision = 1) => ({ messageId, revision, replyId: randomUUID(), choice: "groq-reasoning", providers: ["Groq"] });
   const generate = (id, body, cookie = alice) => request(`/api/conversation-reply/${id}`, { method: "POST", body, cookie });
+  const framesOf = async (reply) => (await reply.text()).trim().split("\n").map((frame) => JSON.parse(frame));
   const scoped = replyBody(associated.id);
   assert.equal((await generate(branchId, scoped, bob)).status, 404);
   assert.equal((await generate(branchId, replyBody(plain.id))).status, 409);
@@ -192,7 +199,7 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
     [withoutProject, replyBody(plain.id), "no project instructions."]]) {
     const reply = await generate(id, input);
     assert.equal(reply.status, 200);
-    const frames = (await reply.text()).trim().split("\n").map((frame) => JSON.parse(frame));
+    const frames = await framesOf(reply);
     assert.deepEqual(frames[0], { provider: "Groq", model: "openai/gpt-oss-120b" });
     assert.equal(frames.map(({ text }) => text ?? "").join(""), `Fixture reply: ${expected}`);
     assert.deepEqual(frames.at(-1), { saved: true });
@@ -204,7 +211,29 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   await reader.read();
   await reader.cancel();
   const error = await generate(unavailable, replyBody(failed.id));
-  assert.match(await error.text(), /couldn’t finish the reply/);
+  const failedFrames = await framesOf(error);
+  assert.match(failedFrames.at(-1).error, /couldn’t finish the reply/);
+  assert.deepEqual(failedFrames.filter(({ provider }) => provider).map(({ provider }) => provider), ["Groq"]);
+  if (dual) {
+    const auto = { ...replyBody(fallback.id), choice: "everyday", providers: ["Groq", "OpenAI"] };
+    assert.equal((await generate(backup, { ...auto, providers: ["Groq"] })).status, 409);
+    assert.equal((await generate(backup, { ...auto, choice: "constructor" })).status, 400);
+    const frames = await framesOf(await generate(backup, auto));
+    assert.deepEqual(frames.filter(({ provider }) => provider), [
+      { provider: "Groq", model: "openai/gpt-oss-20b" },
+      { provider: "OpenAI", model: "gpt-4.1-mini", fallback: true },
+    ]);
+    assert.deepEqual(frames.at(-1), { saved: true });
+    assert.deepEqual((await branch(backup)).messages[1].generatedBy, { provider: "OpenAI", model: "gpt-4.1-mini" });
+    const direct = await framesOf(await generate(code, { ...replyBody(coding.id), choice: "coding", providers: ["OpenAI", "Groq"] }));
+    assert.deepEqual(direct[0], { provider: "OpenAI", model: "gpt-4.1-mini" });
+    assert.deepEqual(direct.at(-1), { saved: true });
+    const incomplete = await framesOf(await generate(truncated, { ...auto, ...replyBody(partial.id), choice: auto.choice, providers: auto.providers }));
+    assert.ok(incomplete.some(({ text }) => text));
+    assert.ok(incomplete.at(-1).error);
+    assert.deepEqual(incomplete.filter(({ provider }) => provider).map(({ provider }) => provider), ["Groq"]);
+    assert.deepEqual((await branch(truncated)).messages, [partial]);
+  }
   assert.deepEqual((await branch(withProject)).messages, [associated]);
   assert.deepEqual((await branch(unavailable)).messages, [failed]);
   await delay(6000);
@@ -261,13 +290,14 @@ if (process.env.ECHO_TEST_PROJECT_FILES === "1") {
         body: { projectId, revision: 1, writeId: randomUUID() } })).status, 200);
       const replyId = randomUUID();
       const reply = await request(`/api/conversation-reply/${chat}`, { method: "POST", cookie: alice,
-        body: { revision: 2, messageId: message.id, replyId } });
+        body: { revision: 2, messageId: message.id, replyId, choice: "groq-reasoning", providers: ["Groq"] } });
       assert.equal(reply.status, 200);
       assert.match(await reply.text(), /correct source excerpt/);
       const forkId = randomUUID();
       assert.equal((await request(`${root}/${chat}/fork`, { method: "POST", cookie: alice,
         body: { id: forkId, revision: 3, through: replyId } })).status, 201);
       assert.deepEqual((await branch(forkId)).messages[1].sources, [{ projectId, fileId, name }]);
+      assert.deepEqual((await branch(forkId)).messages[1].generatedBy, { provider: "Groq", model: "openai/gpt-oss-120b" });
     }
     assert.equal((await request(siblingFile, { method: "DELETE", cookie: alice })).status, 204);
   }

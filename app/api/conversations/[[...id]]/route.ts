@@ -13,9 +13,10 @@ const message = z.strictObject({
 });
 const transcript = z.array(message).max(500).refine((messages) =>
   new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
-const storedTranscript = z.array(message.extend({ sources: z.array(z.strictObject({
-  projectId: z.uuid(), fileId: z.uuid(), name: z.string().max(180),
-})).max(3).optional() })).max(500).refine((messages) => new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
+const storedTranscript = z.array(message.extend({
+  sources: z.array(z.strictObject({ projectId: z.uuid(), fileId: z.uuid(), name: z.string().max(180) })).max(3).optional(),
+  generatedBy: z.strictObject({ provider: z.string().max(32), model: z.string().max(120) }).optional(),
+})).max(500).refine((messages) => new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
 const createBody = z.strictObject({ id: z.uuid(), title: title.optional(), messages: transcript });
 const forkBody = z.strictObject({ id: z.uuid(), title: title.optional(), revision: z.number().int().positive(),
   through: z.uuid().nullable(), append: transcript.optional() });

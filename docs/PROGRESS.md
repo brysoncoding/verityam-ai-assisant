@@ -110,4 +110,10 @@ The Account screen offers a profile download and a versioned library JSON downlo
 
 The production build and two-account HTTP suite passed, including export isolation and branch contents. Chromium downloaded and parsed the JSON through the signed-in screen and verified the narrow layout.
 
-Next: model routing, scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+## 2027-01-01 · Account model routing
+
+Account replies offer Auto for everyday, coding and reasoning tasks, plus manual choices for configured models. Auto uses a smaller model for everyday replies and can try one disclosed alternate provider if a retryable failure occurs before any text. The server rejects a stale provider list, and saves the provider and model that produced the reply with the transcript. Manual selection never switches providers.
+
+The production build and two-provider HTTP fixture suite passed. It checked context scope, fallback, partial output, cancellation and attribution through forks. Chromium verified the disclosure and manual failure on a narrow layout, then switched to Auto and saw the fallback and saved provider label. No live providers received chat data.
+
+Next: scoped memory, tools and voice. The temporary staging portal still serves the account checkpoint; the workspace changes are local.

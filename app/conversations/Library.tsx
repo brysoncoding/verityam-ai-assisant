@@ -10,10 +10,13 @@ import { useConversationOutbox } from "./useConversationOutbox";
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
 type Conversation = Summary & { messages: { id: string; role: "user" | "assistant"; content: string;
+  generatedBy?: { provider: string; model: string };
   sources?: { projectId: string; fileId: string; name: string }[] }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
 
-export default function Library({ accountId }: { accountId: string }) {
+export default function Library({ accountId, modelOptions }: { accountId: string; modelOptions: { id: string; label: string; providers: string[] }[] }) {
+  const [choice, setChoice] = useState(modelOptions[0]?.id ?? "");
+  const selectedModel = modelOptions.find(({ id }) => id === choice);
   const [view, setView] = useState<Summary["state"] | "saved">("active");
   const [searchText, setSearchText] = useState("");
   const [query, setQuery] = useState("");
@@ -196,7 +199,7 @@ export default function Library({ accountId }: { accountId: string }) {
 
   async function generateReply() {
     const last = opened?.messages.at(-1);
-    if (!online || busy || !opened || last?.role !== "user" || replyAbort.current) return;
+    if (!online || busy || !opened || last?.role !== "user" || !selectedModel || replyAbort.current) return;
     const controller = new AbortController();
     replyAbort.current = controller;
     if (replyKey.current?.messageId !== last.id) replyKey.current = { messageId: last.id, replyId: crypto.randomUUID() };
@@ -207,7 +210,7 @@ export default function Library({ accountId }: { accountId: string }) {
     try {
       const response = await fetch(`/api/conversation-reply/${opened.id}`, {
         method: "POST", signal: controller.signal, headers: { "X-Echo-Account": accountId, "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: opened.revision, ...replyKey.current }),
+        body: JSON.stringify({ revision: opened.revision, ...replyKey.current, choice, providers: selectedModel.providers }),
       });
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
         const result = await response.json().catch(() => null);
@@ -223,9 +226,9 @@ export default function Library({ accountId }: { accountId: string }) {
             const lines = (buffer + chunk.value).split("\n");
             buffer = lines.pop() ?? "";
             for (const line of lines) {
-              const { error, text, model, provider, saved: complete } = JSON.parse(line);
+              const { error, text, model, provider, fallback, saved: complete } = JSON.parse(line);
               if (error) throw new Error(error);
-              if (model) setReply((previous) => ({ model: `${provider} · ${model}`, text: previous?.text ?? "" }));
+              if (model) setReply((previous) => ({ model: `${fallback ? "Fallback to " : ""}${provider} · ${model}`, text: previous?.text ?? "" }));
               if (text) setReply((previous) => ({ model: previous?.model ?? "", text: (previous?.text ?? "") + text }));
               saved ||= complete === true;
             }
@@ -447,6 +450,7 @@ export default function Library({ accountId }: { accountId: string }) {
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
           {opened.messages.map((message, index) => <li key={message.id}>
             <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
+            {message.generatedBy && <span className={styles.eyebrow}>{message.generatedBy.provider} · {message.generatedBy.model}</span>}
             {!!message.sources?.length && <div className={library.actions} aria-label="Project files provided with this reply">
               <span className={styles.eyebrow}>Project sources</span>
               {message.sources.map(({ projectId, fileId, name }) => <a key={fileId} className={styles.textLink} download={name}
@@ -477,8 +481,15 @@ export default function Library({ accountId }: { accountId: string }) {
           <p role="status">{reply.model || "Starting reply…"}</p>
           {reply.text && <p className={library.replyText}>{reply.text}</p>}
           <button type="button" className={styles.secondary} onClick={() => replyAbort.current?.abort()}>Stop reply</button>
-        </div> : opened.state === "active" && opened.messages.at(-1)?.role === "user" && <button type="button" className={styles.secondary}
-          disabled={busy || !online || outbox.pending.some(({ conversationId }) => conversationId === opened.id)} onClick={() => void generateReply()}>Generate reply</button>}
+        </div> : opened.state === "active" && opened.messages.at(-1)?.role === "user" && (selectedModel ? <div className={styles.section}>
+          <label className={library.filter}>Reply model <select value={choice} onChange={(event) => setChoice(event.target.value)} disabled={busy}>
+            {modelOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select></label>
+          <p>Generating a reply shares recent chat turns and relevant project context with {selectedModel.providers[0]}.
+            {selectedModel.providers[1] ? ` If it fails before replying, Echo may send the same context to ${selectedModel.providers[1]}.` : " This selection won’t switch providers."}</p>
+          <div><button type="button" className={styles.secondary}
+            disabled={busy || !online || outbox.pending.some(({ conversationId }) => conversationId === opened.id)} onClick={() => void generateReply()}>Generate reply</button></div>
+        </div> : <p>Account replies aren’t configured. Your message is still saved.</p>)}
       </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2><p>{creating
         ? "Save your message to your Echo account, then ask Echo for a reply when online."
         : openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
