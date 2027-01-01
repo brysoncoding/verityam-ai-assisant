@@ -4,8 +4,8 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 
 - [x] Audit the Git baseline and inspect publicly reachable infrastructure.
 - [x] Establish repository docs and a pre-platform checkpoint.
-- [ ] Establish and verify the PostgreSQL foundation.
-- [ ] Implement unified accounts and authentication.
+- [x] Establish and verify the PostgreSQL foundation for accounts.
+- [ ] Implement unified accounts and authentication. Local API verified; browser UI and live OAuth verification remain.
 - [ ] Implement conversations, branches, projects and synchronization.
 - [ ] Implement AI routing, memory, scoped tools and voice.
 - [ ] Build the main workspace redesign.
@@ -20,8 +20,14 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 
 Reviewed `origin/main` at `80045c5` and the Electron files/workflow in `origin/codex/linux-downloads`. The local `echo/checkpoint-pre-platform` points at the untouched base; development is on `echo/platform-foundation`. The initial documentation and updated project context record the approved direction and current architecture.
 
-Vercel's home, download, manifest and Google status endpoints responded with HTTP 200; the status response says Google is disabled. The Worker root returned HTTP 404 with its service name. GitHub's public releases list was empty. Local dependency installation succeeded. `npm run lint` fails at baseline because the script calls `next lint`, which the installed Next.js version no longer provides.
+Vercel's home, download, manifest and Google status endpoints responded with HTTP 200; the status response says Google is disabled. The Worker root returned HTTP 404 with its service name. GitHub's public releases list was empty. Local dependency installation and the baseline production build succeeded. `npm run lint` fails at baseline because the script calls `next lint`, which the installed Next.js version no longer provides.
 
 Still needed for infrastructure acceptance: Worker source or read access to bindings/config, provider credentials in a non-production environment, and access to an Omarchy machine for desktop acceptance. No production credentials, deploys or infrastructure changes were used.
 
-Next: implement and test the PostgreSQL setup locally without changing the browser data path.
+## 2027-01-01 · PostgreSQL and account API
+
+Added an opt-in Better Auth server configuration (`app/lib/auth.ts`), route handlers (`app/api/auth/[...all]` and `app/api/account/export`), a versioned account schema (`migrations/`), a dependency lockfile and local setup instructions. The database stores account identities, sessions, verification and rate limits. Email verification, recovery and deletion use SMTP. Google sign-in requests identity scopes only and does not enable the legacy Google tools. Export currently contains the account profile; conversations and memory still live in the browser.
+
+Production build passed. On disposable PostgreSQL 17, the migration applied once and skipped on rerun; a dump restored to a fresh database with matching profile, account, session and migration counts. Against the built Next.js app with a local SMTP sink, two test accounts verified email, signed in, stayed isolated, revoked sessions, reset passwords, exported a profile and confirmed deletion. HTTP checks confirmed reset rate limiting and Google authorization URL scopes. Without database configuration, the current PWA and existing routes passed smoke checks, and account endpoints returned 503. No real email was sent and no production data or infrastructure changed.
+
+Next: build the account UI, then validate deployed SMTP and the real Google callback in staging before making accounts available. That staging check needs an identity-only Google OAuth client and mail/database configuration. Then add account-owned conversation persistence and explicitly scoped import; do not send existing browser data to a server automatically.

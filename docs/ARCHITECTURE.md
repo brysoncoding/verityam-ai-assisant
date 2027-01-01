@@ -13,6 +13,10 @@ Keep Next.js as the common server for Echo's clients. The initial PostgreSQL wor
 | Cloudflare | The provided Worker returned its Echo JSON 404 at `/`. No Worker source or bindings are present in the inspected Git refs. Route contracts, D1, Durable Object and deployment settings remain unverified. |
 | Data and operations | No canonical account/database, object storage, file jobs, tests or main-branch CI existed at the baseline. Pelican was not present. |
 
+## The first database-backed path is opt-in
+
+The Node.js account API delegates credential, verification and session handling to Better Auth. It reads a PostgreSQL connection only when account configuration is present. `npm run db:migrate` applies the reviewed schema separately. The profile export reads its identity from the session; existing chat, local memory and legacy integrations do not depend on this path.
+
 ## Target ownership
 
 - **Next.js** owns authentication, account-scoped APIs, provider routing, context assembly and authorization for tools. Browser data remains local until the owner explicitly chooses to import it. Derive ownership from the authenticated session; never from a client-supplied owner ID.

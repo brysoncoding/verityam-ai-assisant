@@ -15,3 +15,12 @@ Run each stage against disposable data and record the revision, environment, che
 - Install, update, verify signatures/checksums and uninstall each supported package in a clean target environment. Verify Pelican Panel and Wings on separate infrastructure, including backup/restore and workload networking.
 - Collect cold startup and warm Quick Echo-open timing, local input latency and idle CPU/RAM on a documented machine. Targets: warm popup <300 ms, startup <3 s where feasible, interaction <100 ms, idle RAM <200 MB where feasible and CPU <1%. Report measured results and deviations.
 - Before stable, close critical/high defects, document known limitations and verify the exact packages and update metadata prepared for release.
+
+## Run accounts locally
+
+1. Start an empty, disposable PostgreSQL database and a local SMTP capture server. Copy `.env.example` to `.env.local`, set `DATABASE_URL` and set `BETTER_AUTH_SECRET` to a randomly generated secret of at least 32 bytes. Configure `BETTER_AUTH_URL` for the exact test origin and set `SMTP_URL` and `SMTP_FROM` for the local mail sink.
+2. Run `npm ci` and `npm run db:migrate` from the repository root. A second run should report no pending migrations. Never point these checks at production. Keep migrations forward-only; test backup and restore separately.
+3. Run `npm run dev`. Exercise Better Auth's `/api/auth` endpoints: sign up, open the captured verification link, sign in, open a second session, revoke it and confirm both account isolation and password-reset session invalidation. Verify account export at `/api/account/export` with and without a session. Request deletion for the disposable account and confirm it through the captured email in its signed-in client.
+4. For Google testing in a controlled environment, configure the separate identity-only OAuth client to callback to `${BETTER_AUTH_URL}/api/auth/callback/google`. Verify the full callback with a test account before rollout. For deployed environments, use HTTPS, separate migration and runtime roles, a verified TLS database connection, and set `ECHO_AUTH_CLIENT_IP_HEADER` only to a header the trusted ingress replaces. Without that setting, the limiter shares a counter per endpoint.
+
+Without account configuration, the PWA and existing routes continue to work and the account endpoints return HTTP 503. Without SMTP, email signup, password reset and deletion are unavailable. Account export currently includes only the profile; browser-local chat and memory are untouched.
