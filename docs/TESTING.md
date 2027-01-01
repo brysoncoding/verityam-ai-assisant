@@ -24,3 +24,7 @@ Run each stage against disposable data and record the revision, environment, che
 4. For Google testing in a controlled environment, configure the separate identity-only OAuth client to callback to `${BETTER_AUTH_URL}/api/auth/callback/google`. Verify the full callback with a test account before rollout. For deployed environments, use HTTPS, separate migration and runtime roles, a verified TLS database connection, and set `ECHO_AUTH_CLIENT_IP_HEADER` only to a header the trusted ingress replaces. Without that setting, the limiter shares a counter per endpoint.
 
 Without account configuration, the PWA and existing routes continue to work and the account endpoints return HTTP 503. Without SMTP, email signup, password reset and deletion are unavailable. Account export currently includes only the profile; browser-local chat and memory are untouched.
+
+## Verify conversation ownership and retries
+
+Serve the build with a fresh disposable database, local SMTP capture, and `BETTER_AUTH_URL=http://127.0.0.1:53002`. Run `node tests/conversations.mjs` with `ECHO_TEST_MAILBOX` pointing at the mail sink's Unix socket. The test creates two verified `.test` users and checks the public API for ownership, concurrent updates, retried writes, recoverable deletion and exports. Use a fresh database each run; the script leaves its disposable rows in place.

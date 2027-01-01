@@ -42,4 +42,12 @@ Ran the production build from `8b906fa` behind a private Amp HTTPS portal with a
 
 Chromium at the staging origin verified that unconfirmed accounts could not sign in, the captured verification link returned to `/account` without its token, and verified sign-in set a Secure, HttpOnly, SameSite=Lax session cookie for the staging host. The session survived a reload and granted the correct profile export; signing out made the export return HTTP 401 again. This temporary environment stays with the orb and holds only disposable data. No production changes or external email delivery took place.
 
-Next: use a staging-only identity OAuth client and SMTP provider to verify the full Google callback and delivery to an approved test inbox. Then add account-owned conversations and an explicit local-history import.
+Live Google OAuth and SMTP delivery still need a staging-only identity client, mail provider, and approved test inbox. This blocks those external checks, not local conversation work.
+
+## 2027-01-01 · Conversation API foundation
+
+Added an account-owned PostgreSQL conversation API for listing, literal text search, rename, pinning, saving, archiving, recoverable deletion, and JSON and Markdown exports. Client-generated conversation IDs deduplicate create and import retries. Appends require a matching revision and a write ID; retrying the last accepted write does not append it again. Existing browser chat still makes no conversation API calls.
+
+The production build passed. Both migrations applied on disposable PostgreSQL and skipped on rerun. The HTTP integration test used two independently verified accounts, concurrent mutations, a stale revision and a duplicate message to check isolation, write conflicts and replay. It also checked search, exports and restore. A dump restored to a separate database, where deleting test account rows cascaded to their conversations.
+
+Next: wire up explicit browser-history import, then add immutable branch points, scoped projects and offline sync. The temporary staging portal still serves the account checkpoint; this API is only in the development checkout.

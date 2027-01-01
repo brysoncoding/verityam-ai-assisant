@@ -20,12 +20,16 @@ async function sendAccountEmail(to: string, subject: string, url: string) {
   }
 }
 
-export const auth = DATABASE_URL && BETTER_AUTH_SECRET && BETTER_AUTH_URL
+export const database = DATABASE_URL && BETTER_AUTH_SECRET && BETTER_AUTH_URL
+  ? new Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 })
+  : null;
+
+export const auth = database && BETTER_AUTH_SECRET && BETTER_AUTH_URL
   ? betterAuth({
       appName: "Echo Assistant",
       baseURL: BETTER_AUTH_URL,
       secret: BETTER_AUTH_SECRET,
-      database: new Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 }),
+      database,
       advanced: {
         ipAddress: { ipAddressHeaders: ECHO_AUTH_CLIENT_IP_HEADER ? [ECHO_AUTH_CLIENT_IP_HEADER] : [] },
         backgroundTasks: { handler: (promise) => after(() => promise) },
