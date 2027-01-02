@@ -6,6 +6,7 @@ export const runtime = "nodejs";
 
 const title = z.string().trim().min(1).max(160).refine(safeText);
 const state = z.enum(["active", "archived", "deleted"]);
+const replyRating = z.enum(["helpful", "not-helpful"]);
 const message = z.strictObject({
   id: z.uuid(),
   role: z.enum(["user", "assistant"]),
@@ -16,6 +17,7 @@ const transcript = z.array(message).max(500).refine((messages) =>
 const storedTranscript = z.array(message.extend({
   sources: z.array(z.strictObject({ projectId: z.uuid(), fileId: z.uuid(), name: z.string().max(180) })).max(3).optional(),
   generatedBy: z.strictObject({ provider: z.string().max(32), model: z.string().max(120) }).optional(),
+  feedback: replyRating.optional(),
 })).max(500).refine((messages) => new Set(messages.map(({ id }) => id.toLowerCase())).size === messages.length);
 const createBody = z.strictObject({ id: z.uuid(), title: title.optional(), messages: transcript });
 const forkBody = z.strictObject({ id: z.uuid(), title: title.optional(), revision: z.number().int().positive(),
@@ -32,8 +34,9 @@ const patchBody = z.strictObject({
   append: transcript.optional(),
   projectId: z.uuid().nullable().optional(),
   removeMessageId: z.uuid().optional(),
-}).refine(({ title, state, pinned, saved, append, projectId, removeMessageId }) => removeMessageId
-  ? [title, state, pinned, saved, append, projectId].every((value) => value === undefined)
+  replyFeedback: z.strictObject({ messageId: z.uuid(), rating: replyRating.nullable() }).optional(),
+}).refine(({ title, state, pinned, saved, append, projectId, removeMessageId, replyFeedback }) => removeMessageId || replyFeedback
+  ? !(removeMessageId && replyFeedback) && [title, state, pinned, saved, append, projectId].every((value) => value === undefined)
   : title !== undefined || state !== undefined || pinned !== undefined || saved !== undefined || !!append?.length || projectId !== undefined);
 const listQuery = z.object({
   state: state.default("active"),
@@ -146,7 +149,8 @@ async function handle(request: Request, segments: string[] | undefined) {
     const original = source.messages as z.infer<typeof storedTranscript>;
     const end = through ? original.findIndex(({ id }) => id.toLowerCase() === through) : -1;
     if (through && end < 0) return json({ error: "The fork point isn’t in this conversation." }, 400);
-    const messages = fork ? [...original.slice(0, end + 1), ...(append ?? [])] : original;
+    const copies = (fork ? original.slice(0, end + 1) : original).map(({ feedback: _feedback, ...entry }) => entry);
+    const messages = [...copies, ...(append ?? [])];
     const serialized = JSON.stringify(messages);
     if (!storedTranscript.safeParse(messages).success || new TextEncoder().encode(serialized).byteLength > 2 * maxBodyBytes) {
       return json({ error: "This conversation copy is too large or contains duplicate messages." }, 400);
@@ -181,16 +185,18 @@ async function handle(request: Request, segments: string[] | undefined) {
 
   const parsed = patchBody.safeParse(input);
   if (!parsed.success) return json({ error: "Invalid conversation change." }, 400);
-  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId, removeMessageId } = parsed.data;
+  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId, removeMessageId, replyFeedback } = parsed.data;
+  const targetMessage = removeMessageId ?? replyFeedback?.messageId;
   const digest = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
   const { rows: [changed] } = await database.query(`WITH changed AS (UPDATE echo_conversation AS c SET
     title = COALESCE($5, title), state = COALESCE($6, state),
     pinned = COALESCE($7, pinned), saved = COALESCE($8, saved),
     project_id = CASE WHEN $10 THEN $11::uuid ELSE project_id END,
     messages = CASE WHEN $13::text IS NULL THEN messages || COALESCE($9::jsonb, '[]'::jsonb)
-      ELSE (SELECT COALESCE(jsonb_agg(entry ORDER BY position), '[]'::jsonb)
+      ELSE (SELECT COALESCE(jsonb_agg(CASE WHEN lower(entry->>'id') <> $13 THEN entry
+        WHEN $15::text IS NULL THEN entry - 'feedback' ELSE entry || jsonb_build_object('feedback', $15) END ORDER BY position), '[]'::jsonb)
         FROM jsonb_array_elements(c.messages) WITH ORDINALITY AS transcript(entry, position)
-        WHERE lower(entry->>'id') <> $13) END,
+        WHERE NOT $14::boolean OR lower(entry->>'id') <> $13) END,
     deleted_at = CASE WHEN $6 = 'deleted' THEN COALESCE(deleted_at, CURRENT_TIMESTAMP)
       WHEN $6 IS NOT NULL THEN NULL ELSE deleted_at END,
     revision = revision + 1, updated_at = CURRENT_TIMESTAMP
@@ -200,7 +206,8 @@ async function handle(request: Request, segments: string[] | undefined) {
       AND (NOT $10 OR (root_id IS NULL AND ($11::uuid IS NULL OR EXISTS (
         SELECT 1 FROM echo_project AS project WHERE project.owner_id = c.owner_id AND project.id = $11))))
       AND ($13::text IS NULL OR (state = 'active' AND EXISTS (
-        SELECT 1 FROM jsonb_array_elements(c.messages) AS entry WHERE lower(entry->>'id') = $13)))
+        SELECT 1 FROM jsonb_array_elements(c.messages) AS entry
+        WHERE lower(entry->>'id') = $13 AND ($14::boolean OR entry->>'role' = 'assistant'))))
       AND ($9::jsonb IS NULL OR (state = 'active' AND COALESCE($6, state) = 'active'
         AND jsonb_array_length(messages || $9) <= 500
         AND octet_length((messages || $9)::text) <= 2 * 1024 * 1024
@@ -213,7 +220,7 @@ async function handle(request: Request, segments: string[] | undefined) {
   ) SELECT changed.* FROM changed CROSS JOIN recorded`,
   [owner, id, revision, writeId, newTitle ?? null, newState ?? null, pinned ?? null, saved ?? null,
     append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null, digest,
-    removeMessageId?.toLowerCase() ?? null]).catch((error: unknown) => {
+    targetMessage?.toLowerCase() ?? null, Boolean(removeMessageId), replyFeedback?.rating ?? null]).catch((error: unknown) => {
     // A concurrent reuse can claim the receipt while this statement waits on the conversation row.
     // PostgreSQL rolls back both changes on a duplicate receipt; resolve against the committed receipt below.
     if (error instanceof Error && "constraint" in error && error.constraint === "echo_conversation_write_pkey") return { rows: [] };

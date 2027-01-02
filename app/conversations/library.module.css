@@ -18,6 +18,11 @@
 .picker input { accent-color: #91d9f4; width: 17px; height: 17px; flex: none; }
 .search { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.feedbackRow { margin-top: 6px; }
+.feedbackRow > span { flex-basis: 100%; }
+.feedback { min-height: 36px; padding: 4px 9px; border: 1px solid #456071; border-radius: 9px; background: transparent; color: #edf8ff; font-size: 13px; }
+.feedback[aria-pressed="false"]:hover:not(:disabled) { background: #233a4a; }
+.feedback[aria-pressed="true"] { border-color: #91d9f4; background: #91d9f4; color: #0b1520; font-weight: 700; }
 .filter { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; }
 .filter select { min-width: 0; max-width: 100%; min-height: 42px; padding: 7px 10px; border: 1px solid #456071; border-radius: 9px; background: #0a131c; color: #f5fbff; font-size: 16px; }
 .filter select:focus-visible, .picker input:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 3px; }

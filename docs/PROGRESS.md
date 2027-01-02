@@ -173,3 +173,9 @@ Chromium reproduced the stuck loading state on the previous build. The new produ
 People can save their preferred humor, energy, formality and detail in Account settings. Echo sends only the selected style directives with account replies. The default adds no directive, and previews of reviewed summaries use their own instructions. The library export includes the saved preferences.
 
 The production build, repeat migration and two-account HTTP suite passed. Chromium confirmed that saved choices survive reload and reach the local provider, while resetting without saving leaves them unchanged. Both narrow form states were inspected.
+
+## 2027-01-02 · Private reply feedback
+
+Account owners can rate an Echo message Helpful or Not helpful and clear a rating by selecting it again. Ratings stay on the original transcript and in its JSON exports. Echo does not send them to model providers or copy them into new branches.
+
+The production build and two-account HTTP suite passed, including rejection of foreign, stale and user-message ratings, safe replay, and branch isolation. Chromium verified both ratings, reload persistence and clearing at narrow width.

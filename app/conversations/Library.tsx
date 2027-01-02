@@ -14,7 +14,9 @@ import VoiceControls from "./VoiceControls";
 
 type Summary = { id: string; title: string; state: "active" | "archived" | "deleted"; pinned: boolean; saved: boolean;
   revision: number; rootId: string | null; sourceId: string | null; projectId: string | null };
+type ReplyRating = "helpful" | "not-helpful";
 type Conversation = Summary & { replyProjectId: string | null; messages: { id: string; role: "user" | "assistant"; content: string;
+  feedback?: ReplyRating;
   generatedBy?: { provider: string; model: string };
   sources?: { projectId: string; fileId: string; name: string }[] }[] };
 type Listing = { conversations: Summary[]; nextOffset: number | null };
@@ -337,17 +339,18 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     void navigator.clipboard.writeText(content).then(() => setNotice("Message copied."), () => setError("Select the message text to copy it."));
   }
 
-  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned" | "projectId">> & { removeMessageId?: string }) {
+  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned" | "projectId">> & {
+    removeMessageId?: string; replyFeedback?: { messageId: string; rating: ReplyRating | null };
+  }) {
     if (!opened || busy) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const { conversation } = await request<{ conversation: Summary }>(`/${opened.id}`, { method: "PATCH", body: JSON.stringify({
+      const { conversation } = await request<{ conversation: Summary & { messages?: Conversation["messages"] } }>(`/${opened.id}`, { method: "PATCH", body: JSON.stringify({
         revision: opened.revision, writeId: crypto.randomUUID(), ...patch,
       }) });
-      const updated = { ...opened, ...conversation, messages: patch.removeMessageId
-        ? opened.messages.filter(({ id }) => id !== patch.removeMessageId) : opened.messages };
+      const updated = { ...opened, ...conversation, messages: conversation.messages ?? opened.messages };
       retained.current.set(opened.id, updated);
       setOpened(updated);
       if (patch.removeMessageId) {
@@ -357,7 +360,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         setFileLookup(null);
         setRemoving(null);
       }
-      setNotice(patch.removeMessageId ? "Message removed from this chat." : "Conversation updated.");
+      setNotice(patch.removeMessageId ? "Message removed from this chat." : patch.replyFeedback
+        ? patch.replyFeedback.rating ? "Private feedback saved." : "Private feedback cleared." : "Conversation updated.");
       setRefresh((value) => value + 1);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The conversation couldn’t be changed.");
@@ -535,6 +539,15 @@ export default function Library({ accountId, modelOptions }: { accountId: string
                   onClick={() => { setEditing(null); setRemoving(removing === message.id ? null : message.id); }}>Remove</button>
               </>}
             </div>
+            {message.role === "assistant" && (opened.state === "active" || message.feedback) &&
+              <div className={`${library.actions} ${library.feedbackRow}`} role="group" aria-label={`Private feedback for message ${index + 1}`}>
+                <span className={styles.eyebrow}>Private feedback</span>
+                {(["helpful", "not-helpful"] as const).map((rating) => <button key={rating} type="button"
+                  className={library.feedback} aria-pressed={message.feedback === rating}
+                  disabled={opened.state !== "active" || busy || !online || pendingMessage}
+                  onClick={() => void change({ replyFeedback: { messageId: message.id, rating: message.feedback === rating ? null : rating } })}>
+                  {rating === "helpful" ? "Helpful" : "Not helpful"}</button>)}
+              </div>}
             {opened.state === "active" && removing === message.id && <div className={styles.section} role="group" aria-label="Confirm message removal">
               <p>Remove this message from this chat? This can’t be undone. Existing copies in other chats or branches stay unchanged.</p>
               <div className={library.actions}>

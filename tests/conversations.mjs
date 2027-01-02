@@ -225,6 +225,22 @@ assert.deepEqual(foreignLibrary.conversations, []);
 assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
 assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]);
 
+const feedback = { revision: (await branch(id)).revision, writeId: randomUUID(), replyFeedback: { messageId: reply.id, rating: "helpful" } };
+assert.equal((await request(detail, { method: "PATCH", cookie: bob, body: feedback })).status, 404);
+assert.equal((await change({ ...feedback, revision: feedback.revision - 1 })).status, 409);
+assert.equal((await change({ ...feedback, replyFeedback: { ...feedback.replyFeedback, messageId: question.id } })).status, 409);
+assert.equal((await change({ ...feedback, removeMessageId: question.id })).status, 400);
+assert.equal((await change(feedback)).status, 200);
+assert.equal((await change(feedback)).status, 200);
+const rated = await branch(id);
+assert.equal(rated.revision, feedback.revision + 1);
+assert.deepEqual(rated.messages, [question, { ...reply, feedback: "helpful" }]);
+const feedbackForkId = randomUUID();
+assert.equal((await request(`${detail}/fork`, { ...fork, body: { id: feedbackForkId, revision: rated.revision, through: reply.id } })).status, 201);
+assert.deepEqual((await branch(feedbackForkId)).messages, [question, reply]);
+assert.equal((await change({ revision: rated.revision, writeId: randomUUID(), replyFeedback: { messageId: reply.id, rating: null } })).status, 200);
+assert.deepEqual((await branch(id)).messages, [question, reply]);
+
 if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const question = (content) => ({ id: randomUUID(), role: "user", content });
   const associated = question("Summarize the harbor survey. fixture memory");
