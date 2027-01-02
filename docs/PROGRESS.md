@@ -147,3 +147,9 @@ Generated summaries, automatic memory, hands-free voice and additional tools sti
 The signed-in workspace has a collapsible library and context panel around the central chat. The header keeps the chat title and both panel controls together. At narrow widths the panels stack, with the transcript before the library; hiding a panel preserves its state.
 
 The production build passed. Chromium verified the empty workspace, three-column chat, focused chat, narrow project and rename forms, branch navigation, offline transcript and queue action, and keyboard panel collapse. Dedicated loading and error checks and native window controls remain. The temporary staging portal still serves the earlier account checkpoint. Next: build the Tauri shell without retiring Electron.
+
+## 2027-01-02 · Account and transcript follow-up
+
+The private HTTPS sign-in check passed again with the staging mail sink: unverified accounts could not sign in, verified sessions survived reload, and sign-out revoked export access. Real SMTP delivery and Google’s callback remain unverified without staging credentials.
+
+Account transcripts now offer exact-text copy and confirmed message removal. A removal changes only the selected transcript and uses the same revision and write receipt as other conversation changes. Existing branches keep their snapshots. The production build and two-account HTTP suite passed, including stale and foreign writes, missing message IDs, replay and branch isolation. Chromium verified clipboard text, cancellation, removal and reload, including the narrow confirmation layout.

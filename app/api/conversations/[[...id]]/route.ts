@@ -31,8 +31,10 @@ const patchBody = z.strictObject({
   saved: z.boolean().optional(),
   append: transcript.optional(),
   projectId: z.uuid().nullable().optional(),
-}).refine(({ title, state, pinned, saved, append, projectId }) => title !== undefined || state !== undefined
-  || pinned !== undefined || saved !== undefined || !!append?.length || projectId !== undefined);
+  removeMessageId: z.uuid().optional(),
+}).refine(({ title, state, pinned, saved, append, projectId, removeMessageId }) => removeMessageId
+  ? [title, state, pinned, saved, append, projectId].every((value) => value === undefined)
+  : title !== undefined || state !== undefined || pinned !== undefined || saved !== undefined || !!append?.length || projectId !== undefined);
 const listQuery = z.object({
   state: state.default("active"),
   q: z.string().trim().max(160).refine(safeText).default(""),
@@ -179,13 +181,16 @@ async function handle(request: Request, segments: string[] | undefined) {
 
   const parsed = patchBody.safeParse(input);
   if (!parsed.success) return json({ error: "Invalid conversation change." }, 400);
-  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId } = parsed.data;
+  const { revision, writeId, title: newTitle, state: newState, pinned, saved, append, projectId, removeMessageId } = parsed.data;
   const digest = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
   const { rows: [changed] } = await database.query(`WITH changed AS (UPDATE echo_conversation AS c SET
     title = COALESCE($5, title), state = COALESCE($6, state),
     pinned = COALESCE($7, pinned), saved = COALESCE($8, saved),
     project_id = CASE WHEN $10 THEN $11::uuid ELSE project_id END,
-    messages = messages || COALESCE($9::jsonb, '[]'::jsonb),
+    messages = CASE WHEN $13::text IS NULL THEN messages || COALESCE($9::jsonb, '[]'::jsonb)
+      ELSE (SELECT COALESCE(jsonb_agg(entry ORDER BY position), '[]'::jsonb)
+        FROM jsonb_array_elements(c.messages) WITH ORDINALITY AS transcript(entry, position)
+        WHERE lower(entry->>'id') <> $13) END,
     deleted_at = CASE WHEN $6 = 'deleted' THEN COALESCE(deleted_at, CURRENT_TIMESTAMP)
       WHEN $6 IS NOT NULL THEN NULL ELSE deleted_at END,
     revision = revision + 1, updated_at = CURRENT_TIMESTAMP
@@ -194,6 +199,8 @@ async function handle(request: Request, segments: string[] | undefined) {
       AND (state <> 'deleted' OR $6 = 'active')
       AND (NOT $10 OR (root_id IS NULL AND ($11::uuid IS NULL OR EXISTS (
         SELECT 1 FROM echo_project AS project WHERE project.owner_id = c.owner_id AND project.id = $11))))
+      AND ($13::text IS NULL OR (state = 'active' AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(c.messages) AS entry WHERE lower(entry->>'id') = $13)))
       AND ($9::jsonb IS NULL OR (state = 'active' AND COALESCE($6, state) = 'active'
         AND jsonb_array_length(messages || $9) <= 500
         AND octet_length((messages || $9)::text) <= 2 * 1024 * 1024
@@ -205,7 +212,8 @@ async function handle(request: Request, segments: string[] | undefined) {
     SELECT $1, $2, $4, $3, $12 FROM changed RETURNING write_id
   ) SELECT changed.* FROM changed CROSS JOIN recorded`,
   [owner, id, revision, writeId, newTitle ?? null, newState ?? null, pinned ?? null, saved ?? null,
-    append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null, digest]).catch((error: unknown) => {
+    append?.length ? JSON.stringify(append) : null, projectId !== undefined, projectId ?? null, digest,
+    removeMessageId?.toLowerCase() ?? null]).catch((error: unknown) => {
     // A concurrent reuse can claim the receipt while this statement waits on the conversation row.
     // PostgreSQL rolls back both changes on a duplicate receipt; resolve against the committed receipt below.
     if (error instanceof Error && "constraint" in error && error.constraint === "echo_conversation_write_pkey") return { rows: [] };

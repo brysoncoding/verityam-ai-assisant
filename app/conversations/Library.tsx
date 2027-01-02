@@ -43,6 +43,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [reply, setReply] = useState<{ model: string; text: string } | null>(null);
   const [memories, setMemories] = useState<{ key: string; selected: MemoryRef[] } | null>(null);
   const [context, setContext] = useState<{ key: string; selection: typeof defaultContext } | null>(null);
@@ -69,6 +70,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   }, []);
   const outbox = useConversationOutbox(accountId, onSynced);
   const { online } = outbox;
+  const pendingMessage = outbox.pending.some(({ conversationId }) => conversationId === opened?.id);
   useEffect(() => () => replyAbort.current?.abort(), []);
 
   const request = useCallback(async <T,>(path: string, init?: RequestInit, resource = "conversations"): Promise<T> => {
@@ -153,6 +155,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     openWhenSaved.current = null;
     setCreating(false);
     setEditing(null);
+    setRemoving(null);
     setError("");
     setOpened(cached ?? null);
     setOpenId(id);
@@ -316,7 +319,13 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     setQuery(searchText.trim());
   }
 
-  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned" | "projectId">>) {
+  function copyMessage(content: string) {
+    setError("");
+    setNotice("");
+    void navigator.clipboard.writeText(content).then(() => setNotice("Message copied."), () => setError("Select the message text to copy it."));
+  }
+
+  async function change(patch: Partial<Pick<Summary, "title" | "state" | "saved" | "pinned" | "projectId">> & { removeMessageId?: string }) {
     if (!opened || busy) return;
     setBusy(true);
     setError("");
@@ -325,8 +334,18 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       const { conversation } = await request<{ conversation: Summary }>(`/${opened.id}`, { method: "PATCH", body: JSON.stringify({
         revision: opened.revision, writeId: crypto.randomUUID(), ...patch,
       }) });
-      setOpened({ ...opened, ...conversation });
-      setNotice("Conversation updated.");
+      const updated = { ...opened, ...conversation, messages: patch.removeMessageId
+        ? opened.messages.filter(({ id }) => id !== patch.removeMessageId) : opened.messages };
+      retained.current.set(opened.id, updated);
+      setOpened(updated);
+      if (patch.removeMessageId) {
+        replyKey.current = null;
+        setMemories(null);
+        setContext(null);
+        setFileLookup(null);
+        setRemoving(null);
+      }
+      setNotice(patch.removeMessageId ? "Message removed from this chat." : "Conversation updated.");
       setRefresh((value) => value + 1);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The conversation couldn’t be changed.");
@@ -377,6 +396,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       <h2>Account library</h2>
       <button type="button" className={styles.primary} disabled={busy} onClick={() => {
         openWhenSaved.current = null;
+        setRemoving(null);
         setCreating(true); setOpenId(null); setOpened(null); setError("");
       }}>New account chat</button>
       {outbox.pending.length > 0 && <section aria-label="Pending messages" className={styles.section}>
@@ -386,9 +406,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           <p>{send.content}</p>
           {outbox.problems[send.id] && <p className={styles.error}>{outbox.problems[send.id].text}</p>}
           <div className={library.actions}>
-            <button type="button" className={styles.secondary} disabled={busy} onClick={() => {
-              void navigator.clipboard.writeText(send.content).then(() => setNotice("Message copied."), () => setError("Select the message text to copy it."));
-            }}>Copy message</button>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => copyMessage(send.content)}>Copy message</button>
             {outbox.problems[send.id]?.canCopyToNew && <button type="button" className={styles.secondary} disabled={busy} onClick={async () => {
               setBusy(true);
               try { openWhenSaved.current = await outbox.queue(send.content, undefined, send); }
@@ -484,13 +502,28 @@ export default function Library({ accountId, modelOptions }: { accountId: string
               {message.sources.map(({ projectId, fileId, name }) => <a key={fileId} className={styles.textLink} download={name}
                 href={`/api/project-files/${projectId}/${fileId}`}>{name}</a>)}
             </div>}
-            {opened.state === "active" && <div className={library.actions}>
-              <button type="button" className={styles.textLink} disabled={busy || !online}
-                aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>
-              {message.role === "user" && <button type="button" className={styles.textLink} disabled={busy || !online}
-                aria-label={`Edit message ${index + 1} in a branch`} onClick={() => setEditing(message.id)}>Edit in branch</button>}
-              {message.role === "assistant" && opened.messages[index - 1]?.role === "user" && <button type="button" className={styles.textLink}
-                disabled={busy || !online} onClick={() => void copyConversation("fork", opened.messages[index - 1].id)}>Regenerate in branch</button>}
+            <div className={library.actions}>
+              <button type="button" className={styles.textLink} aria-label={`Copy message ${index + 1}`}
+                onClick={() => copyMessage(message.content)}>Copy</button>
+              {opened.state === "active" && <>
+                <button type="button" className={styles.textLink} disabled={busy || !online}
+                  aria-label={`Branch after message ${index + 1}`} onClick={() => void copyConversation("fork", message.id)}>Branch here</button>
+                {message.role === "user" && <button type="button" className={styles.textLink} disabled={busy || !online}
+                  aria-label={`Edit message ${index + 1} in a branch`} onClick={() => { setRemoving(null); setEditing(message.id); }}>Edit in branch</button>}
+                {message.role === "assistant" && opened.messages[index - 1]?.role === "user" && <button type="button" className={styles.textLink}
+                  disabled={busy || !online} onClick={() => void copyConversation("fork", opened.messages[index - 1].id)}>Regenerate in branch</button>}
+                <button type="button" className={styles.deleteLink} aria-label={`Remove message ${index + 1}`} aria-expanded={removing === message.id}
+                  disabled={busy || !online || pendingMessage}
+                  onClick={() => { setEditing(null); setRemoving(removing === message.id ? null : message.id); }}>Remove</button>
+              </>}
+            </div>
+            {opened.state === "active" && removing === message.id && <div className={styles.section} role="group" aria-label="Confirm message removal">
+              <p>Remove this message from this chat? This can’t be undone. Existing copies in other chats or branches stay unchanged.</p>
+              <div className={library.actions}>
+                <button type="button" className={styles.danger} disabled={busy || !online || pendingMessage}
+                  onClick={() => void change({ removeMessageId: message.id })}>Remove message</button>
+                <button type="button" className={styles.secondary} disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
+              </div>
             </div>}
             {editing === message.id && <form className={`${styles.form} ${library.composer}`} onSubmit={(event) => {
               event.preventDefault();
@@ -524,7 +557,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
             <button type="button" className={styles.textLink} disabled={busy} onClick={() => setMemories(null)}>Clear memory selection</button>
           </div>}
           <div><button type="button" className={styles.secondary}
-            disabled={busy || !online || outbox.pending.some(({ conversationId }) => conversationId === opened.id)} onClick={() => void generateReply()}>Generate reply</button></div>
+            disabled={busy || !online || pendingMessage} onClick={() => void generateReply()}>Generate reply</button></div>
         </div> : <p>Account replies aren’t configured. Your message is still saved.</p>)}
       </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2><p>{creating
         ? "Save your message to your Echo account, then ask Echo for a reply when online."
@@ -532,7 +565,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       {(creating || opened?.state === "active") && <form key={opened?.id ?? "new"} className={`${styles.form} ${library.composer}`} onSubmit={saveMessage}>
         <label>Message<textarea ref={messageDraft} name="message" required maxLength={64000} rows={3} /></label>
         <VoiceControls target={messageDraft} reply={opened?.messages.findLast(({ role }) => role === "assistant")?.content} disabled={busy} />
-        <button type="submit" className={styles.primary} disabled={busy || outbox.pending.some(({ conversationId }) => conversationId === opened?.id)}>
+        <button type="submit" className={styles.primary} disabled={busy || pendingMessage}>
           {online ? "Save message" : "Queue message"}
         </button>
       </form>}

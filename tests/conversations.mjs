@@ -124,6 +124,19 @@ assert.equal((await branch(promotedId)).rootId, null);
 assert.deepEqual((await branch(promotedId)).messages, [question, revised]);
 assert.deepEqual((await list("state=active")).map(({ id }) => id), [id, promotedId]);
 
+const updateBranch = (body, cookie = alice) => request(`${root}/${branchId}`, { method: "PATCH", cookie, body });
+const followup = { id: randomUUID(), role: "user", content: "Compare the early morning stations." };
+assert.equal((await updateBranch({ revision: 1, writeId: randomUUID(), append: [followup] })).status, 200);
+const remove = { revision: 2, writeId: randomUUID(), removeMessageId: revised.id };
+assert.equal((await updateBranch(remove, bob)).status, 404);
+assert.equal((await updateBranch({ ...remove, revision: 1 })).status, 409);
+assert.equal((await updateBranch({ ...remove, removeMessageId: reply.id })).status, 409);
+assert.equal((await updateBranch(remove)).status, 200);
+assert.equal((await updateBranch(remove)).status, 200, "the same deletion can be retried");
+assert.deepEqual((await branch(branchId)).messages, [question, followup]);
+assert.equal((await branch(branchId)).revision, 3);
+assert.deepEqual((await branch(nestedId)).messages, [question, revised]);
+
 const projects = "/api/projects";
 const projectId = randomUUID();
 const foreignProjectId = randomUUID();
