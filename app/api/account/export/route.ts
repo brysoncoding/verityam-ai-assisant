@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     ["projects", `SELECT id, name, description, instructions, color, icon, revision, created_at AS "createdAt", updated_at AS "updatedAt"
       FROM echo_project WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 25`],
     ["memories", `SELECT id, content, conversation_id AS "conversationId", project_id AS "projectId", revision,
-      created_at AS "createdAt", updated_at AS "updatedAt" FROM echo_memory
+      private_only AS "privateOnly", created_at AS "createdAt", updated_at AS "updatedAt" FROM echo_memory
       WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 25`],
     ["projectLookups", `SELECT id, conversation_id AS "conversationId", project_id AS "projectId", reply_id AS "replyId",
       matches, created_at AS "createdAt" FROM echo_project_lookup

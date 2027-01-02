@@ -5,7 +5,7 @@ import styles from "../account/account.module.css";
 import library from "./library.module.css";
 
 export type MemoryRef = { id: string; revision: number };
-type Memory = MemoryRef & { content: string; conversationId: string | null; projectId: string | null };
+type Memory = MemoryRef & { content: string; conversationId: string | null; projectId: string | null; privateOnly: boolean };
 type Page = { memories: Memory[]; projectId: string | null; nextOffset: number | null };
 
 export default function Memories({ conversationId, online, disabled, canSelect, selected, onSelect, request }: {
@@ -40,8 +40,9 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
     const kind = fields.get("scope");
     const scope = kind === "project" && page?.projectId ? { kind, id: page.projectId }
       : kind === "conversation" ? { kind, id: conversationId } : { kind: "personal" };
-    const saved = await write(memory, memory ? "PATCH" : "POST", memory ? { content, revision: memory.revision }
-      : { id: crypto.randomUUID(), content, scope });
+    const privateOnly = fields.has("privateOnly");
+    const saved = await write(memory, memory ? "PATCH" : "POST", memory ? { content, revision: memory.revision, privateOnly }
+      : { id: crypto.randomUUID(), content, scope, privateOnly });
     if (saved && !memory && form.isConnected) form.reset();
   }
 
@@ -82,6 +83,7 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
             {page.projectId && <option value="project">This project</option>}
             <option value="personal">Personal</option>
           </select></label>
+          <label className={library.privacyToggle}><input type="checkbox" name="privateOnly" disabled={unavailable} /> Keep out of model replies</label>
           <div><button type="submit" className={styles.secondary} disabled={unavailable}>Remember</button></div>
         </form>
         {!page.memories.length && <p>No memories in this view.</p>}
@@ -92,12 +94,15 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
               <span className={styles.eyebrow}>{memory.conversationId ? "This chat" : memory.projectId ? "This project" : "Personal"}</span>
               {editing === memory.id ? <form className={`${styles.form} ${library.composer}`} onSubmit={(event) => void save(event, memory)}>
                 <label>Edit memory<textarea name="content" defaultValue={memory.content} required maxLength={1200} rows={2} /></label>
+                <label className={library.privacyToggle}><input type="checkbox" name="privateOnly" defaultChecked={memory.privateOnly}
+                  disabled={unavailable} /> Keep out of model replies</label>
                 <div className={library.actions}><button className={styles.secondary} disabled={unavailable}>Save memory</button>
                   <button type="button" className={styles.textLink} onClick={() => setEditing(null)}>Cancel edit</button></div>
               </form> : <>
                 <p>{memory.content}</p>
                 <div className={library.actions}>
-                  {canSelect && <label><input type="checkbox" checked={checked} disabled={unavailable || (!checked && selected.length >= 4)}
+                  {memory.privateOnly && <span className={styles.eyebrow}>Kept out of model replies</span>}
+                  {canSelect && !memory.privateOnly && <label><input type="checkbox" checked={checked} disabled={unavailable || (!checked && selected.length >= 4)}
                     aria-label={`Use memory in next reply: ${memory.content}`} onChange={(event) => {
                       const next = selected.filter(({ id }) => id !== memory.id);
                       if (event.target.checked) next.push({ id: memory.id, revision: memory.revision });

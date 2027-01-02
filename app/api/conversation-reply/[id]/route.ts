@@ -75,9 +75,10 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
   const { rows: remembered } = memories.length ? await database.query<{ content: string }>(`SELECT memory.content
     FROM jsonb_to_recordset($4::jsonb) AS selected(id uuid, revision int)
     JOIN echo_memory AS memory ON memory.owner_id = $1 AND memory.id = selected.id AND memory.revision = selected.revision
-    WHERE (memory.conversation_id IS NULL AND memory.project_id IS NULL) OR memory.conversation_id = $2 OR memory.project_id = $3`,
+    WHERE NOT memory.private_only AND ((memory.conversation_id IS NULL AND memory.project_id IS NULL)
+      OR memory.conversation_id = $2 OR memory.project_id = $3)`,
     [owner, id, chat.projectId, JSON.stringify(memories)]) : { rows: [] };
-  if (remembered.length !== memories.length) return json({ error: "A selected memory changed or is outside this chat’s scope. Review your selection before sending." }, 409);
+  if (remembered.length !== memories.length) return json({ error: "A selected memory is no longer available for this reply. Review your selection before sending." }, 409);
 
   const minute = Date.now();
   const allowance = await database.query(`INSERT INTO "rateLimit" (id, key, count, "lastRequest")

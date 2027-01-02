@@ -271,6 +271,15 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const scoped = { ...replyBody(associated.id), memories: [ref(projectMemory)] };
   assert.equal((await generate(branchId, scoped, bob)).status, 404);
   assert.equal((await generate(branchId, replyBody(plain.id))).status, 409);
+  const privateNote = { id: randomUUID(), scope, content: "Keep this test note out of provider requests.", privateOnly: true };
+  const savePrivate = (body) => request(memoryPath, { method: "POST", cookie: alice, body });
+  const privateResponse = await savePrivate(privateNote);
+  assert.equal(privateResponse.status, 201);
+  const { memory: protectedMemory } = await privateResponse.json();
+  assert.equal(protectedMemory.privateOnly, true);
+  assert.equal((await savePrivate({ ...privateNote, privateOnly: false })).status, 409);
+  assert.equal((await generate(branchId, { ...scoped, memories: [ref(protectedMemory)] })).status, 409);
+  assert.ok((await memoriesFor(branchId)).some(({ id, privateOnly }) => id === protectedMemory.id && privateOnly));
   for (const invalid of [ref(chatMemory), ref(foreignMemory), { ...ref(projectMemory), revision: 2 }]) {
     assert.equal((await generate(branchId, { ...scoped, memories: [invalid] })).status, 409);
   }

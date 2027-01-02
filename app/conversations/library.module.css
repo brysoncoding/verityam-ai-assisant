@@ -51,6 +51,8 @@
 .projectWorkspace input[type="color"] { width: 54px; padding: 5px; }
 .projectWorkspace textarea, .composer textarea { min-width: 0; width: 100%; resize: vertical; padding: 10px 12px; border: 1px solid #456071; border-radius: 9px; background: #0a131c; color: #f5fbff; font-size: 16px; }
 .projectWorkspace textarea:focus-visible, .composer textarea:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 3px; }
+.composer .privacyToggle { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.composer .privacyToggle input { accent-color: #91d9f4; width: 17px; height: 17px; min-height: 0; padding: 0; flex: none; }
 .projectFiles { grid-column: 1 / -1; min-width: 0; }
 .projectFiles form { grid-template-columns: minmax(0, 1fr); align-items: end; }
 .projectFileList { list-style: none; display: grid; gap: 12px; }
