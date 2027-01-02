@@ -31,9 +31,9 @@ body:has(.screen) > :global(.pwaInstallFloating) { display: none; }
 .form, .section { display: grid; gap: 12px; }
 .form { margin-top: 4px; }
 .form label { display: grid; gap: 7px; color: #dfedf4; font-size: 14px; font-weight: 650; }
-.form input { min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid #456071; border-radius: 9px; background: #0a131c; color: #f5fbff; font-size: 16px; }
+.form :is(input, select) { min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid #456071; border-radius: 9px; background: #0a131c; color: #f5fbff; font-size: 16px; }
 .form small { color: #b5c8d4; font-size: 12px; font-weight: 400; }
-.form input:focus-visible, .screen a:focus-visible, .screen button:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 3px; }
+.form :is(input, select):focus-visible, .screen a:focus-visible, .screen button:focus-visible, .replySettings summary:focus-visible { outline: 2px solid #9ee7ff; outline-offset: 3px; }
 .primary, .secondary, .danger { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 9px 15px; border: 1px solid transparent; border-radius: 9px; font-size: 14px; font-weight: 700; text-align: center; text-decoration: none; }
 .primary { background: #91d9f4; color: #071823; }
 .primary:hover { background: #b5e9fe; }
@@ -53,6 +53,9 @@ body:has(.screen) > :global(.pwaInstallFloating) { display: none; }
 .profile button { flex-shrink: 0; }
 .section { border-top: 1px solid #2b4253; padding-top: 16px; }
 .section > a { justify-self: start; }
+.replySettings { border-top: 1px solid #2b4253; padding-top: 12px; }
+.replySettings summary { padding-block: 4px; cursor: pointer; font-size: 17px; font-weight: 700; }
+.replySettings .section { border: 0; padding-top: 8px; }
 .devices { list-style: none; display: grid; gap: 8px; }
 .deviceRow { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid #314a5b; border-radius: 9px; background: #0d1720; font-size: 14px; }
 .deviceRow p { font-size: 12px; }

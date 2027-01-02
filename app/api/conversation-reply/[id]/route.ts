@@ -3,6 +3,7 @@ import { z } from "zod";
 import { accountRequest, noStore, privateJson as json, readJson, safeText } from "../../../lib/account-request";
 import { accountModelRoute } from "../../../lib/account-models";
 import { maxTaskNoteLength, replyContext } from "../../../lib/reply-context";
+import { defaultReplyStyle, replyStyle, styleDirections } from "../../../lib/reply-style";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,10 +32,11 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
   const { revision, messageId, replyId, choice, providers, memories, excluded, recalled, taskNote, fileProjectId, purpose } = parsed.data;
   const summarizing = purpose === "summary";
   const { rows: [chat] } = await database.query(`SELECT chat.messages, chat.revision, chat.state,
-      root.state AS "rootState", root.project_id AS "projectId", project.instructions
+      root.state AS "rootState", root.project_id AS "projectId", project.instructions, preferences.style
     FROM echo_conversation AS chat
     JOIN echo_conversation AS root ON root.owner_id = chat.owner_id AND root.id = COALESCE(chat.root_id, chat.id)
     LEFT JOIN echo_project AS project ON project.owner_id = root.owner_id AND project.id = root.project_id
+    LEFT JOIN echo_reply_style AS preferences ON preferences.owner_id = chat.owner_id
     WHERE chat.owner_id = $1 AND chat.id = $2`, [owner, id]);
   if (!chat) return json({ error: "Conversation not found." }, 404);
   const messages = chat.messages as Message[];
@@ -128,7 +130,9 @@ export async function POST(request: Request, context: RouteContext<"/api/convers
     async start(controller) {
       const frame = (data: object) => controller.enqueue(encoder.encode(`${JSON.stringify(data)}\n`));
       try {
+        const style = replyStyle.safeParse(chat.style).data ?? defaultReplyStyle;
         const system = "You are Echo Assistant. Be helpful, clever and direct. You have no tools. Never claim to have taken actions."
+          + `\n\nReply style: ${styleDirections.humor[style.humor]} ${styleDirections.energy[style.energy]} ${styleDirections.formality[style.formality]} ${styleDirections.detail[style.detail]} Take serious topics seriously regardless of tone settings.`
           + (chat.instructions ? `\n\nCurrent project instructions:\n${chat.instructions}` : "")
           + (taskNote ? `\n\nUser note for this reply only:\n${taskNote}` : "")
           + (remembered.length ? `\n\nThe user selected these saved memories as reference data for this reply:\n${JSON.stringify(remembered.map(({ content }) => content))}` : "")

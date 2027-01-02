@@ -1,5 +1,6 @@
 import type { QueryResult } from "pg";
 import { accountRequest, noStore, privateJson } from "../../../lib/account-request";
+import { defaultReplyStyle, replyStyle } from "../../../lib/reply-style";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -59,7 +60,9 @@ export async function GET(request: Request) {
   request.signal.addEventListener("abort", onAbort, { once: true });
   const encode = new TextEncoder();
   async function* parts() {
-    yield `{"version":1,"profile":${JSON.stringify(profile)}`;
+    const { rows: [preferences] } = await connection.query("SELECT style FROM echo_reply_style WHERE owner_id = $1", [id]);
+    const style = replyStyle.safeParse(preferences?.style).data ?? defaultReplyStyle;
+    yield `{"version":1,"profile":${JSON.stringify(profile)},"replyStyle":${JSON.stringify(style)}`;
     for (const [label, query] of sections) {
       yield `,"${label}":[`;
       let cursor: string | null = null;

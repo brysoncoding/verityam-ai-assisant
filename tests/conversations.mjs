@@ -51,6 +51,17 @@ const create = { method: "POST", body: { id, messages: [question] }, cookie: ali
 assert.equal((await request(root, { ...create, from: "https://different.example" })).status, 403);
 const { profile } = await (await request("/api/account/export", { cookie: alice })).json();
 assert.equal((await request(root, { ...create, cookie: bob, expectedAccount: profile.id })).status, 401);
+const stylePath = "/api/account/reply-style";
+const balanced = { humor: "balanced", energy: "balanced", formality: "balanced", detail: "balanced" };
+const customStyle = { humor: "less", energy: "more", formality: "more", detail: "less" };
+const saveStyle = { method: "PUT", body: customStyle, cookie: alice };
+assert.equal((await request(stylePath)).status, 401);
+assert.equal((await request(stylePath, { ...saveStyle, from: "https://different.example" })).status, 403);
+assert.equal((await request(stylePath, { ...saveStyle, cookie: bob, expectedAccount: profile.id })).status, 401);
+assert.equal((await request(stylePath, { ...saveStyle, body: { ...customStyle, humor: "unrecognized" } })).status, 400);
+assert.deepEqual(await (await request(stylePath, saveStyle)).json(), { style: customStyle });
+assert.deepEqual(await (await request(stylePath, { cookie: alice })).json(), { style: customStyle });
+assert.deepEqual(await (await request(stylePath, { cookie: bob })).json(), { style: balanced });
 const created = await request(root, create);
 assert.equal(created.status, 201);
 assert.equal((await created.json()).conversation.title, question.content);
@@ -203,11 +214,13 @@ assert.equal(download.headers.get("content-disposition"), 'attachment; filename=
 assert.equal(download.headers.get("cache-control"), "no-store");
 const library = await download.json();
 assert.equal(library.profile.id, profile.id);
+assert.deepEqual(library.replyStyle, customStyle);
 assert.deepEqual(library.conversations.map(({ id }) => id).sort(), [id, branchId, nestedId, promotedId].sort());
 assert.deepEqual(library.conversations.find((chat) => chat.id === id).messages, [question, reply]);
 assert.deepEqual(library.projects.map(({ id, instructions }) => [id, instructions]), [[projectId, project.instructions]]);
 assert.deepEqual(library.memories.map(({ id }) => id).sort(), [projectMemory.id, chatMemory.id].sort());
 const foreignLibrary = await (await request(libraryExport, { cookie: bob })).json();
+assert.deepEqual(foreignLibrary.replyStyle, balanced);
 assert.deepEqual(foreignLibrary.conversations, []);
 assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
 assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]);
@@ -215,7 +228,7 @@ assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]
 if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   const question = (content) => ({ id: randomUUID(), role: "user", content });
   const associated = question("Summarize the harbor survey. fixture memory");
-  const plain = question("Summarize the coastal survey.");
+  const plain = question("Summarize the coastal survey. fixture style");
   const stopped = question("pause fixture");
   const failed = question("fixture error");
   const fallback = question("fixture error, use the disclosed backup");
@@ -247,7 +260,7 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   }
   assert.equal((await generate(withoutProject, { ...replyBody(plain.id), memories: [ref(projectMemory)] })).status, 409);
   for (const [id, input, expected] of [[branchId, scoped, "correct scoped memory."],
-    [withoutProject, replyBody(plain.id), "no project instructions."]]) {
+    [withoutProject, replyBody(plain.id), "correct reply style."]]) {
     const reply = await generate(id, input);
     assert.equal(reply.status, 200);
     const frames = await framesOf(reply);

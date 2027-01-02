@@ -51,6 +51,9 @@ createServer(async (request, response) => {
       ? (system.includes("Salinity: 31‰") && !system.includes("western basin") ? "correct source excerpt." : "wrong source excerpt.")
       : message.includes("fixture summary note")
       ? (system.includes("Fixture summary of reviewed turns.") ? "accepted summary note." : "no summary note.")
+      : message.includes("fixture style")
+      ? (system.includes("Avoid jokes. Sound enthusiastic. Use professional language. Keep answers concise.")
+        && !system.includes("Group readings by station.") ? "correct reply style." : "wrong reply style.")
       : (system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions.") });
     send({}, "stop");
     response.end("data: [DONE]\n\n");

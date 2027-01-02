@@ -167,3 +167,9 @@ The production build and two-account HTTP suite passed. The local provider saw t
 A failed transcript load now shows a retry action instead of staying on “Loading.” A transient failure while refreshing keeps the last opened transcript and unsent draft. Echo still closes the transcript when the server denies access or can no longer find it.
 
 Chromium reproduced the stuck loading state on the previous build. The new production build passed, and Chromium verified loading, retry, refresh failure and draft preservation, alongside the existing empty, branch, offline and keyboard workspace checks. Native controls remain in the desktop phase.
+
+## 2027-01-02 · Account reply style
+
+People can save their preferred humor, energy, formality and detail in Account settings. Echo sends only the selected style directives with account replies. The default adds no directive, and previews of reviewed summaries use their own instructions. The library export includes the saved preferences.
+
+The production build, repeat migration and two-account HTTP suite passed. Chromium confirmed that saved choices survive reload and reach the local provider, while resetting without saving leaves them unchanged. Both narrow form states were inspected.

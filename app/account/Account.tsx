@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { createAuthClient } from "better-auth/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import ReplyStyleSettings from "./ReplyStyleSettings";
 import styles from "./account.module.css";
 
 const client = createAuthClient();
@@ -238,9 +239,10 @@ function AccountDetails({ session, canDelete }: { session: Session; canDelete: b
           </li>;
         })}</ul>}
     </section>
+    <ReplyStyleSettings key={session.user.id} accountId={session.user.id} />
     <section className={styles.section} aria-labelledby="account-data">
       <h3 id="account-data">Account data</h3>
-      <p>Open your account conversations or copy selected chats from this browser. The library export includes your profile, account chats, branches, projects and saved memories. Download project files separately.</p>
+      <p>Open your account conversations or copy selected chats from this browser. The library export includes your profile, reply style, account chats, branches, projects and saved memories. Download project files separately.</p>
       <Link className={styles.secondary} href="/conversations">Open conversations</Link>
       <a className={styles.secondary} href="/api/account/export" download>Download profile</a>
       <a className={styles.secondary} href="/api/account/export?include=library" download>Download library</a>
