@@ -34,10 +34,14 @@ export async function GET(request: Request, context: RouteContext<"/api/memories
       WHERE chat.owner_id = $1 AND chat.id = $2 AND chat.state = 'active' AND root.state = 'active'`, [owner, conversationId])).rows[0] : null;
     if (conversationId && !chat) return json({ error: "Conversation not found." }, 404);
     const projectId = chat?.projectId ?? null;
-    const { rows } = await database.query(`SELECT ${columns} FROM echo_memory WHERE owner_id = $1
-      AND ((conversation_id IS NULL AND project_id IS NULL) OR conversation_id = $2 OR project_id = $3)
-      ORDER BY updated_at DESC, id DESC LIMIT 31 OFFSET $4`, [owner, conversationId ?? null, projectId, offset]);
-    return json({ memories: rows.slice(0, 30), nextOffset: rows.length > 30 ? offset + 30 : null, projectId });
+    const [{ rows }, { rows: [preferences] }] = await Promise.all([
+      database.query(`SELECT ${columns} FROM echo_memory WHERE owner_id = $1
+        AND ((conversation_id IS NULL AND project_id IS NULL) OR conversation_id = $2 OR project_id = $3)
+        ORDER BY updated_at DESC, id DESC LIMIT 31 OFFSET $4`, [owner, conversationId ?? null, projectId, offset]),
+      database.query<{ suggest: boolean }>("SELECT suggest FROM echo_memory_preferences WHERE owner_id = $1", [owner]),
+    ]);
+    return json({ memories: rows.slice(0, 30), nextOffset: rows.length > 30 ? offset + 30 : null, projectId,
+      suggest: preferences?.suggest ?? false });
   }
 
   if ((request.method === "POST") === Boolean(id)) return json({ error: "Memory not found." }, 404);

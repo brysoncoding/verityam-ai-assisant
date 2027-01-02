@@ -7,7 +7,7 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 - [x] Establish and verify the PostgreSQL foundation for accounts.
 - [ ] Complete unified accounts and authentication. API and browser UI verified locally; staged SMTP and live Google OAuth verification remain.
 - [x] Verify the phase 5 conversation, branch, project and sync gate locally. Production storage and file jobs, cold offline access and richer message attachments remain outside this local checkpoint.
-- [ ] Complete AI routing, memory, scoped tools and voice. Local provider fixtures and simulated speech pass; automatic memory, additional scoped tools, live provider checks and physical voice acceptance remain.
+- [ ] Complete AI routing, memory, scoped tools and voice. Local provider fixtures and simulated speech pass; additional scoped tools, live provider checks and physical voice acceptance remain.
 - [x] Verify the phase 7 responsive web workspace. Native window controls depend on the desktop shell.
 - [ ] Build the Tauri shell and verify the Electron replacement.
 - [ ] Build and verify Quick Echo and Omarchy integrations.
@@ -185,3 +185,9 @@ The production build and two-account HTTP suite passed, including rejection of f
 A saved memory can be marked “Keep out of model replies” when creating or editing it. Its owner can still inspect, edit, delete or export it. The server rejects selection of a protected memory before contacting a provider, even if the request uses its exact current revision and the chat has the right scope. The setting does not remove the same text from a transcript or undo previous replies.
 
 The production build, repeat migration and two-account/provider suite passed. The fixture exercised a protected memory from the branch’s own project to distinguish access to the memory record from permission to share it. A shareable memory from that project still reached the provider on explicit request. Chromium verified that a protected memory cannot be selected until its owner changes the setting, including the narrow layout.
+
+## 2027-01-02 · Review-only memory suggestions
+
+Suggest memories starts off. When enabled, the browser can recognize a narrow set of explicit preferences for reply format, units and time formats in the latest user message. Suggestions can fill an empty, editable draft. Echo saves the note only after Remember and still requires separate selection to share a saved memory with a model. The account stores and exports the toggle, not unsaved suggestions.
+
+The production build, repeat migration and two-account HTTP suite passed. Chromium checked the default and opt-in states, refused to replace an existing draft, rejected an eligible phrase followed by unrelated text, preserved the setting after reload and saved only the edited note after confirmation.

@@ -60,9 +60,11 @@ export async function GET(request: Request) {
   request.signal.addEventListener("abort", onAbort, { once: true });
   const encode = new TextEncoder();
   async function* parts() {
-    const { rows: [preferences] } = await connection.query("SELECT style FROM echo_reply_style WHERE owner_id = $1", [id]);
+    const { rows: [preferences] } = await connection.query(`SELECT
+      (SELECT style FROM echo_reply_style WHERE owner_id = $1) AS style,
+      (SELECT suggest FROM echo_memory_preferences WHERE owner_id = $1) AS suggest`, [id]);
     const style = replyStyle.safeParse(preferences?.style).data ?? defaultReplyStyle;
-    yield `{"version":1,"profile":${JSON.stringify(profile)},"replyStyle":${JSON.stringify(style)}`;
+    yield `{"version":1,"profile":${JSON.stringify(profile)},"replyStyle":${JSON.stringify(style)},"memoryPreferences":{"suggest":${preferences?.suggest ?? false}}`;
     for (const [label, query] of sections) {
       yield `,"${label}":[`;
       let cursor: string | null = null;

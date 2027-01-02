@@ -177,6 +177,15 @@ assert.deepEqual(await list(`project=${projectId}`), []);
 console.log("Conversation and project APIs passed: account isolation, history, exports, recovery, retries, forks, promotion, and project assignment.");
 
 const memoryPath = "/api/memories";
+const preference = (cookie) => request(memoryPath, { cookie }).then((result) => result.json());
+const suggest = { method: "PUT", cookie: alice, body: { suggest: true } };
+assert.equal((await preference(alice)).suggest, false);
+assert.equal((await request(`${memoryPath}/preferences`, { ...suggest, from: "https://different.example" })).status, 403);
+assert.equal((await request(`${memoryPath}/preferences`, { ...suggest, body: { suggest: "true" } })).status, 400);
+assert.equal((await request(`${memoryPath}/preferences`, suggest)).status, 200);
+assert.equal((await preference(alice)).suggest, true);
+assert.equal((await preference(bob)).suggest, false);
+assert.deepEqual((await preference(alice)).memories, [], "enabling suggestions does not save a memory");
 const addMemory = (scope, content, cookie = alice, id = randomUUID()) => request(memoryPath, {
   method: "POST", cookie, body: { id, scope, content },
 });
@@ -215,12 +224,14 @@ assert.equal(download.headers.get("cache-control"), "no-store");
 const library = await download.json();
 assert.equal(library.profile.id, profile.id);
 assert.deepEqual(library.replyStyle, customStyle);
+assert.deepEqual(library.memoryPreferences, { suggest: true });
 assert.deepEqual(library.conversations.map(({ id }) => id).sort(), [id, branchId, nestedId, promotedId].sort());
 assert.deepEqual(library.conversations.find((chat) => chat.id === id).messages, [question, reply]);
 assert.deepEqual(library.projects.map(({ id, instructions }) => [id, instructions]), [[projectId, project.instructions]]);
 assert.deepEqual(library.memories.map(({ id }) => id).sort(), [projectMemory.id, chatMemory.id].sort());
 const foreignLibrary = await (await request(libraryExport, { cookie: bob })).json();
 assert.deepEqual(foreignLibrary.replyStyle, balanced);
+assert.deepEqual(foreignLibrary.memoryPreferences, { suggest: false });
 assert.deepEqual(foreignLibrary.conversations, []);
 assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
 assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]);

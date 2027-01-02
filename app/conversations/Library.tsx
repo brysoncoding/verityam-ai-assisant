@@ -608,6 +608,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         {replyProject && <p>Project: {replyProject.name}</p>}
         <ProjectLookupActivity key={opened.id} conversationId={opened.id} online={online} refresh={refresh} request={request} />
         {opened.state === "active" && <Memories key={`${opened.id}:${opened.replyProjectId ?? ""}`} conversationId={opened.id}
+          latestUserMessage={opened.messages.findLast(({ role }) => role === "user")}
           online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
           onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
         {opened.state === "active" && replyScope && lastMessage && selectedModel && <ReplyContext key={`${replyScope}:${opened.revision}`}

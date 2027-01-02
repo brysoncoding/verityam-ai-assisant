@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 
 export type MemoryRef = { id: string; revision: number };
 type Memory = MemoryRef & { content: string; conversationId: string | null; projectId: string | null; privateOnly: boolean };
-type Page = { memories: Memory[]; projectId: string | null; nextOffset: number | null };
+type Page = { memories: Memory[]; projectId: string | null; nextOffset: number | null; suggest: boolean };
 
-export default function Memories({ conversationId, online, disabled, canSelect, selected, onSelect, request }: {
+export default function Memories({ conversationId, latestUserMessage, online, disabled, canSelect, selected, onSelect, request }: {
+  latestUserMessage?: { id: string; content: string };
   conversationId: string; online: boolean; disabled: boolean; canSelect: boolean;
   selected: MemoryRef[]; onSelect: (memories: MemoryRef[]) => void;
   request: <T>(path: string, init?: RequestInit, resource?: string) => Promise<T>;
@@ -21,6 +22,8 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [dismissed, setDismissed] = useState<string>();
+  const draft = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!expanded || !online) return;
@@ -66,6 +69,10 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
   }
 
   const unavailable = disabled || saving || !online;
+  const match = online && page?.suggest && latestUserMessage && dismissed !== latestUserMessage.id
+    ? /^I prefer (brief replies|detailed replies|bullet points|metric units|imperial units|24-hour time|12-hour time)\.?$/i.exec(latestUserMessage.content.trim())
+    : null;
+  const suggested = match ? `I prefer ${match[1].toLowerCase()}.` : "";
   return <section className={styles.section} aria-label="Scoped memories">
     <div><button type="button" className={styles.secondary} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
       {expanded ? "Hide memories" : "Manage memories"}{selected.length ? ` (${selected.length} selected)` : ""}
@@ -76,8 +83,37 @@ export default function Memories({ conversationId, online, disabled, canSelect, 
       {error && <p role="alert">{error}</p>}
       {online && !page && !error && <p role="status">Loading memories…</p>}
       {page && <>
+        <div>
+          <label className={library.filter}><input type="checkbox" checked={page.suggest} disabled={unavailable}
+            onChange={async (event) => {
+              const suggest = event.target.checked;
+              setSaving(true);
+              setError("");
+              try {
+                await request("/preferences", { method: "PUT", body: JSON.stringify({ suggest }) }, "memories");
+                setPage((current) => current && { ...current, suggest });
+                setRefresh((value) => value + 1);
+              } catch (failure) {
+                setError(failure instanceof Error ? failure.message : "Echo couldn’t save your suggestion setting.");
+              } finally { setSaving(false); }
+            }} /> Suggest memories</label>
+          <p>Suggest reply formats, units and time formats from explicit preferences in your latest message. Echo checks on this device and saves nothing until you choose Remember.</p>
+        </div>
+        {suggested && !page.memories.some(({ content }) => content === suggested) && <div className={`${styles.section} ${library.actions}`} role="group" aria-label="Suggested memory">
+          <p>{suggested}</p>
+          <button type="button" className={styles.secondary} disabled={unavailable} onClick={() => {
+            if (!draft.current) return;
+            draft.current.focus();
+            if (draft.current.value.trim()) { setError("Clear or save the current memory draft before using a suggestion."); return; }
+            draft.current.value = suggested;
+            setError("");
+            setDismissed(latestUserMessage?.id);
+          }}>Review suggestion</button>
+          <button type="button" className={styles.textLink} disabled={unavailable}
+            onClick={() => setDismissed(latestUserMessage?.id)}>Dismiss</button>
+        </div>}
         <form className={`${styles.form} ${library.composer}`} onSubmit={save}>
-          <label>Memory to save<textarea name="content" required rows={2} maxLength={1200} disabled={unavailable} /></label>
+          <label>Memory to save<textarea ref={draft} name="content" required rows={2} maxLength={1200} disabled={unavailable} /></label>
           <label className={library.filter}>Memory scope <select name="scope" defaultValue="conversation" disabled={unavailable}>
             <option value="conversation">This chat only</option>
             {page.projectId && <option value="project">This project</option>}
