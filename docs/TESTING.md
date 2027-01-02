@@ -23,7 +23,13 @@ Run each stage against disposable data and record the revision, environment, che
 3. Run `npm run dev` and open **Settings → Open account**. Sign up, open the captured verification link, sign in, then sign in again with a separate browser session. Revoke the second device and confirm it signs out. Request a password reset and confirm the old session no longer opens the profile. Verify the download contains the signed-in profile only. Request deletion for the disposable account: opening the captured email link and canceling must leave the account intact. Reopen the link, confirm deletion and verify the account is gone while local chats and memory remain.
 4. For Google testing in a controlled environment, configure the separate identity-only OAuth client to callback to `${BETTER_AUTH_URL}/api/auth/callback/google`. Verify the full callback with a test account before rollout. For deployed environments, use HTTPS, separate migration and runtime roles, a verified TLS database connection, and set `ECHO_AUTH_CLIENT_IP_HEADER` only to a header the trusted ingress replaces. Without that setting, the limiter shares a counter per endpoint.
 
-Without account configuration, the PWA and existing routes continue to work and the account endpoints return HTTP 503. Without SMTP, email signup, password reset and deletion are unavailable. Account export currently includes only the profile; browser-local chat and memory are untouched.
+Without account configuration, the PWA and existing routes continue to work and the account endpoints return HTTP 503. Without SMTP, email signup, password reset and deletion are unavailable. Account offers a profile export and a separate library export; both leave browser-local chat and memory untouched.
+
+## Accept staging sign-in
+
+Use a separate Google Cloud Web application client in testing mode and add the approved Google account as a test user. Set `ECHO_SIGN_IN_GOOGLE_CLIENT_ID` and `ECHO_SIGN_IN_GOOGLE_CLIENT_SECRET` in staging secrets, and register the exact HTTPS callback above. In a clean browser profile, complete Google consent and confirm Echo opens the correct account, retains the session through reload, and revokes access on sign-out. Verify that consent requests identity only and that the separate Gmail and Calendar connection remains disabled.
+
+Configure staging-only `SMTP_URL` and `SMTP_FROM` with an approved provider and recipient. Verify signup, reset and deletion messages arrive at that inbox, their links stay on the staging host, and the expected account changes occur only after completing each flow. The local SMTP sink and Google authorization URL checks do not cover these external steps.
 
 ## Verify conversation ownership and retries
 
