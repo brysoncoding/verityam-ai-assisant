@@ -22,6 +22,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const [choice, setChoice] = useState(modelOptions[0]?.id ?? "");
   const selectedModel = modelOptions.find(({ id }) => id === choice);
   const [view, setView] = useState<Summary["state"] | "saved">("active");
+  const [showNavigation, setShowNavigation] = useState(true);
+  const [showContext, setShowContext] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
@@ -334,14 +336,24 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     }
   }
 
-  return <div className={library.layout}>
-    <header className={`${styles.intro} ${library.heading}`}>
-      <span className={styles.eyebrow}>Echo Assistant / Account history</span>
-      <h1>Conversations</h1>
-      <p>Find chats saved to your account. Chats in this browser stay local until you choose to copy them.</p>
+  return <div className={library.layout} data-navigation={showNavigation} data-context={showContext}>
+    <header className={library.workspaceBar}>
+      <div><span className={styles.eyebrow}>Echo Assistant</span><h1>{opened?.title ?? "Conversations"}</h1></div>
+      <div className={library.actions}>
+        <button type="button" className={styles.secondary} aria-controls="echo-navigation" aria-expanded={showNavigation}
+          onClick={() => setShowNavigation((visible) => !visible)}>{showNavigation ? "Hide library" : "Show library"}</button>
+        <button type="button" className={styles.secondary} aria-controls="echo-context" aria-expanded={showContext}
+          onClick={() => setShowContext((visible) => !visible)}>{showContext ? "Hide context" : "Show context"}</button>
+      </div>
     </header>
-    <section className={`${styles.panel} ${library.import}`} aria-labelledby="local-import">
-      <h2 id="local-import">Chats on this browser</h2>
+    {(error || outbox.error || notice || !online) && <div className={`${styles.panel} ${library.workspaceNotice}`}>
+      {(error || outbox.error) && <p className={styles.error} role="alert">{error || outbox.error}</p>}
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {!online && <p className={styles.notice} role="status">Offline. Opened chats are available in this tab. New messages sync when you reconnect.</p>}
+    </div>}
+    <aside id="echo-navigation" aria-label="Account library" hidden={!showNavigation} className={library.navigation}>
+    <details className={`${styles.panel} ${library.import}`}>
+      <summary>Chats on this browser</summary>
       <p>Copy only the chats you select. This doesn’t move or remove the originals, or import memories.</p>
       <button type="button" className={styles.secondary} aria-expanded={local !== null} disabled={busy} onClick={toggleLocal}>
         {local === null ? "Choose local chats" : "Close local chat picker"}
@@ -359,17 +371,14 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           {busy ? "Copying…" : "Copy selected chats to account"}
         </button>
       </> : <p>No saved chats were found in this browser.</p>)}
-    </section>
+    </details>
     <Projects accountId={accountId} projects={projects} request={projectRequest} onChange={() => setProjectRefresh((value) => value + 1)} />
     <div className={`${styles.panel} ${library.list}`}>
-      {(error || outbox.error) && <p className={styles.error} role="alert">{error || outbox.error}</p>}
-      {notice && <p className={styles.notice} role="status">{notice}</p>}
       <h2>Account library</h2>
       <button type="button" className={styles.primary} disabled={busy} onClick={() => {
         openWhenSaved.current = null;
         setCreating(true); setOpenId(null); setOpened(null); setError("");
       }}>New account chat</button>
-      {!online && <p className={styles.notice} role="status">Offline. Opened chats are available in this tab. New messages sync when you reconnect.</p>}
       {outbox.pending.length > 0 && <section aria-label="Pending messages" className={styles.section}>
         <h3>Pending messages</h3>
         <ul className={library.projectFileList}>{outbox.pending.map((send) => <li key={send.id}>
@@ -422,6 +431,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           onClick={() => setOffset(listing.nextOffset ?? offset)}>Next page</button>
       </div>}
     </div>
+    </aside>
     <section className={`${styles.panel} ${library.transcript}`} aria-label="Conversation transcript">
       {opened ? <>
         <span className={styles.eyebrow}>{opened.state === "deleted" ? "Recently deleted" : opened.state}</span>
@@ -444,7 +454,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           <a className={styles.secondary} download href={`/api/conversations/${opened.id}?export=json`}>JSON</a>
         </div>
         {opened.state === "deleted" ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void change({ state: "active" })}>Restore chat</button> : <>
-          <form key={opened.id + opened.title} className={`${styles.form} ${library.search}`} onSubmit={(event) => {
+          <form key={opened.id + opened.title} className={`${styles.form} ${library.search} ${library.rename}`} onSubmit={(event) => {
             event.preventDefault();
             void change({ title: String(new FormData(event.currentTarget).get("title")).trim() });
           }}>
@@ -466,7 +476,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           </div>
         </>}
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
-          {opened.messages.map((message, index) => <li key={message.id}>
+          {opened.messages.map((message, index) => <li key={message.id} data-role={message.role}>
             <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
             {message.generatedBy && <span className={styles.eyebrow}>{message.generatedBy.provider} · {message.generatedBy.model}</span>}
             {!!message.sources?.length && <div className={library.actions} aria-label="Project files provided with this reply">
@@ -495,13 +505,6 @@ export default function Library({ accountId, modelOptions }: { accountId: string
             </form>}
           </li>)}
         </ol> : <p>This conversation is empty.</p>}
-        <ProjectLookupActivity key={opened.id} conversationId={opened.id} online={online} refresh={refresh} request={request} />
-        {opened.state === "active" && <Memories key={`${opened.id}:${opened.projectId ?? ""}`} conversationId={opened.id}
-          online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
-          onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
-        {opened.state === "active" && replyScope && selectedModel && <ReplyContext key={replyScope}
-          messages={opened.messages} value={contextSelection} disabled={busy}
-          onChange={(selection) => setContext({ key: replyScope, selection })} />}
         {reply ? <div className={styles.section}>
           <p role="status">{reply.model || "Starting reply…"}</p>
           {reply.text && <p className={library.replyText}>{reply.text}</p>}
@@ -534,5 +537,18 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         </button>
       </form>}
     </section>
+    <aside id="echo-context" className={`${styles.panel} ${library.contextPanel}`} aria-label="Chat context" hidden={!showContext}>
+      <h2>Context</h2>
+      {opened ? <>
+        {replyProject && <p>Project: {replyProject.name}</p>}
+        <ProjectLookupActivity key={opened.id} conversationId={opened.id} online={online} refresh={refresh} request={request} />
+        {opened.state === "active" && <Memories key={`${opened.id}:${opened.replyProjectId ?? ""}`} conversationId={opened.id}
+          online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
+          onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
+        {opened.state === "active" && replyScope && selectedModel && <ReplyContext key={replyScope}
+          messages={opened.messages} value={contextSelection} disabled={busy}
+          onChange={(selection) => setContext({ key: replyScope, selection })} />}
+      </> : <p>Open a chat to review its memories, reply context and recent tool activity.</p>}
+    </aside>
   </div>;
 }

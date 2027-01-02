@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "../lib/auth";
 import { accountModelOptions } from "../lib/account-models";
 import styles from "../account/account.module.css";
+import library from "./library.module.css";
 import Library from "./Library";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function ConversationsPage() {
   if (!session) redirect("/account");
 
   return <main className={styles.screen}>
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${library.workspaceShell}`}>
       <nav aria-label="Conversation navigation" className={styles.nav}>
         <Link href="/account">← Back to account</Link>
         <Link href="/">Open Echo <span aria-hidden="true">↗</span></Link>

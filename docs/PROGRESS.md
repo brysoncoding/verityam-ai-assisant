@@ -8,7 +8,7 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 - [ ] Complete unified accounts and authentication. API and browser UI verified locally; staged SMTP and live Google OAuth verification remain.
 - [ ] Implement conversations, branches, projects and synchronization.
 - [ ] Implement AI routing, memory, scoped tools and voice.
-- [ ] Build the main workspace redesign.
+- [ ] Finish main workspace acceptance. Responsive layout is in place locally; dedicated loading and error checks and native window controls remain.
 - [ ] Build the Tauri shell and verify the Electron replacement.
 - [ ] Build and verify Quick Echo and Omarchy integrations.
 - [ ] Add mascot, themes and onboarding.
@@ -140,4 +140,10 @@ The account composer offers optional on-device dictation and reads saved replies
 
 The production build and HTTP suite passed. Chromium with simulated speech services verified explicit activation, local processing, draft insertion, playback settings, interruption, cancellation and permission denial. Native Chromium reported a downloadable language pack and no local playback voices; typing and saving still worked. Real microphone and speaker acceptance remains unverified.
 
-Next: the responsive account workspace. Generated summaries, automatic memory, hands-free voice and additional tools still need separate controls and verification. The temporary staging portal still serves the account checkpoint; the workspace changes are local.
+Generated summaries, automatic memory, hands-free voice and additional tools still need separate controls and verification.
+
+## 2027-01-01 · Responsive account workspace
+
+The signed-in workspace has a collapsible library and context panel around the central chat. The header keeps the chat title and both panel controls together. At narrow widths the panels stack, with the transcript before the library; hiding a panel preserves its state.
+
+The production build passed. Chromium verified the empty workspace, three-column chat, focused chat, narrow project and rename forms, branch navigation, offline transcript and queue action, and keyboard panel collapse. Dedicated loading and error checks and native window controls remain. The temporary staging portal still serves the earlier account checkpoint. Next: build the Tauri shell without retiring Electron.
