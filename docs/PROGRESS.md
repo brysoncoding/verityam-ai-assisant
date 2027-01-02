@@ -203,3 +203,9 @@ The production build passed. Chromium with simulated speech verified no expiry t
 An active account chat can search English Wikipedia from Context. Only the terms entered in the form leave Echo, and only when the user submits it. Article links and descriptions stay in the panel and are never added to a model request. Tool activity and account export record the outcome and result count without retaining the terms or articles.
 
 The production build and repeat migration passed. The two-account suite checked unauthorized and invalid requests, found the real Tide article, verified branch and account isolation, and confirmed the transcript and revision were unchanged. Chromium verified real results, zero matches, a recoverable connectivity error, and audit persistence after reload. Live model keys and a device with on-device speech remain necessary for acceptance; account replies do not enable legacy Gmail, Calendar or shell tools.
+
+## 2027-01-02 · Private workspace staging
+
+Refreshed the existing private Amp preview to `de3935e`. The staging migrations applied and skipped on rerun. Chromium confirmed that the signed-out Conversations route redirects to Account, verified a new test account through the local mail sink, then opened Conversations and saved a message at 390 CSS pixels without horizontal overflow. The account API returned the saved chat, and signing out removed access again.
+
+Staging does not send external verification email or offer Google sign-in or model replies. The preview uses disposable data, and production was not changed.
