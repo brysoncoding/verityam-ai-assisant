@@ -1,5 +1,7 @@
 type Turn = { id: string; role: "user" | "assistant"; content: string };
 
+export const maxTaskNoteLength = 1200;
+
 export function replyContext(messages: Turn[], excluded: readonly string[], recalled: readonly string[]) {
   const exclusions = new Set(excluded.map((id) => id.toLowerCase()));
   const recalls = new Set(recalled.map((id) => id.toLowerCase()));

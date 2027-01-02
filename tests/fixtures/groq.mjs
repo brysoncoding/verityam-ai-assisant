@@ -11,7 +11,20 @@ createServer(async (request, response) => {
     const message = input.messages.at(-1).content;
     const system = input.messages.find(({ role }) => role === "system")?.content ?? "";
     const models = openai ? ["gpt-4.1-mini"] : ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
-    if (!input.stream || input.tools?.length || !models.includes(input.model)) throw new Error("Unexpected model request");
+    const expectedHistory = ["History turn 0", ...Array.from({ length: 22 }, (_, index) => `History turn ${index + 4}`)];
+    if (input.tools?.length || !models.includes(input.model)) throw new Error("Unexpected model request");
+    if (!input.stream) {
+      if (!system.startsWith("Summarize the supplied chat")) throw new Error("Unexpected summary instructions");
+      const turns = JSON.parse(message).map(({ content }) => content);
+      const exact = JSON.stringify(turns) === JSON.stringify([...expectedHistory, "fixture context review"])
+        || JSON.stringify(turns) === JSON.stringify(["Keep the north station.", "fixture summary note"]);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ id: "echo-fixture-summary", object: "chat.completion", created: 1, model: input.model,
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant",
+          content: exact && !system.includes("Group readings by station.") ? "Fixture summary of reviewed turns." : "Wrong summary input." } }],
+      }));
+      return;
+    }
     if (!openai && message.includes("fixture error")) {
       response.writeHead(503, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ error: { message: "Fixture unavailable" } }));
@@ -28,7 +41,6 @@ createServer(async (request, response) => {
       response.end("data: [DONE]\n\n");
       return;
     }
-    const expectedHistory = ["History turn 0", ...Array.from({ length: 22 }, (_, index) => `History turn ${index + 4}`)];
     send({ content: message.includes("fixture context review")
       ? (JSON.stringify(input.messages.filter(({ role }) => role !== "system").slice(0, -1).map(({ content }) => content)) === JSON.stringify(expectedHistory)
         && system.includes("Only report tidal range") ? "correct reviewed context." : "wrong reviewed context.")
@@ -37,6 +49,8 @@ createServer(async (request, response) => {
         && !system.includes("Root transcript only") && !system.includes("Bob’s private note") ? "correct scoped memory." : "wrong scoped memory.")
       : message.includes("fixture source check")
       ? (system.includes("Salinity: 31‰") && !system.includes("western basin") ? "correct source excerpt." : "wrong source excerpt.")
+      : message.includes("fixture summary note")
+      ? (system.includes("Fixture summary of reviewed turns.") ? "accepted summary note." : "no summary note.")
       : (system.includes("Group readings by station.") ? "project instructions applied." : "no project instructions.") });
     send({}, "stop");
     response.end("data: [DONE]\n\n");

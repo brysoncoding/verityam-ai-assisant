@@ -580,8 +580,12 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         {opened.state === "active" && <Memories key={`${opened.id}:${opened.replyProjectId ?? ""}`} conversationId={opened.id}
           online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}
           onSelect={(selected) => setMemories(selected.length ? { key: replyScope, selected } : null)} request={request} />}
-        {opened.state === "active" && replyScope && selectedModel && <ReplyContext key={replyScope}
-          messages={opened.messages} value={contextSelection} disabled={busy}
+        {opened.state === "active" && replyScope && lastMessage && selectedModel && <ReplyContext key={`${replyScope}:${opened.revision}`}
+          messages={opened.messages} value={contextSelection} disabled={busy} online={online} model={selectedModel}
+          summarize={() => request(`/${opened.id}`, { method: "POST", body: JSON.stringify({
+            revision: opened.revision, messageId: lastMessage.id, replyId: crypto.randomUUID(), purpose: "summary",
+            choice, providers: selectedModel.providers, excluded: contextSelection.excluded, recalled: contextSelection.recalled,
+          }) }, "conversation-reply")}
           onChange={(selection) => setContext({ key: replyScope, selection })} />}
       </> : <p>Open a chat to review its memories, reply context and recent tool activity.</p>}
     </aside>

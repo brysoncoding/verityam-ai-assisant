@@ -296,6 +296,16 @@ if (process.env.ECHO_TEST_ACCOUNT_REPLIES === "1") {
   assert.equal((await request(root, { method: "POST", cookie: bob, body: { id: contextChat, messages: [...history, newest] } })).status, 201);
   assert.equal((await generate(contextChat, { ...contextRequest, excluded: [newest.id] }, bob)).status, 400);
   assert.equal((await generate(contextChat, { ...contextRequest, recalled: [newest.id] }, bob)).status, 400);
+  const summaryRequest = { ...contextRequest, purpose: "summary", taskNote: "" };
+  assert.equal((await generate(contextChat, summaryRequest)).status, 404);
+  assert.equal((await generate(contextChat, { ...summaryRequest, revision: 2 }, bob)).status, 409);
+  assert.equal((await generate(contextChat, { ...summaryRequest, taskNote: "Do not send this as summary context" }, bob)).status, 400);
+  const summarized = await generate(contextChat, summaryRequest, bob);
+  assert.equal(summarized.status, 200);
+  assert.deepEqual(await summarized.json(), { summary: "Fixture summary of reviewed turns." });
+  const afterSummary = (await (await request(`${root}/${contextChat}`, { cookie: bob })).json()).conversation;
+  assert.equal(afterSummary.revision, 1);
+  assert.deepEqual(afterSummary.messages, [...history, newest]);
   const contextFrames = await framesOf(await generate(contextChat, contextRequest, bob));
   assert.match(contextFrames.map(({ text }) => text ?? "").join(""), /correct reviewed context/);
   const persisted = (await (await request(`${root}/${contextChat}`, { cookie: bob })).json()).conversation.messages;

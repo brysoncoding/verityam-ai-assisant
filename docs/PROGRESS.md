@@ -155,3 +155,9 @@ The private HTTPS sign-in check passed again with the staging mail sink: unverif
 Account transcripts now offer exact-text copy and confirmed message removal. A removal changes only the selected transcript and uses the same revision and write receipt as other conversation changes. Existing branches keep their snapshots. The production build and two-account HTTP suite passed, including stale and foreign writes, missing message IDs, replay and branch isolation. Chromium verified clipboard text, cancellation, removal and reload, including the narrow confirmation layout.
 
 Saved Echo replies render Markdown and highlight fenced code, with separate controls to copy a block or the original reply. The transcript ignores raw HTML and shows image labels without loading their URLs. User messages and partial streams remain plain text. The production build passed, and Chromium verified the rendered structure at narrow width, no image request and exact code clipboard text.
+
+## 2027-01-02 · Reviewed reply summaries
+
+The context panel can summarize the included messages on request. The disclosed first provider receives only the reviewed transcript selection, without saved memories, files, project instructions or the task note. The summary is a preview. People can refresh it, or copy it into the editable task note for one reply without changing the saved chat.
+
+The production build and two-account HTTP suite passed. The local provider saw the exact selection and order, and the server rejected a stale revision, a foreign account and an attempt to attach a task note to the summary request. Chromium verified the disclosure, review and refresh, and confirmed the summary reached the reply provider only after it was added to the task note.
