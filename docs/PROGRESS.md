@@ -6,9 +6,9 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 - [x] Establish repository docs and a pre-platform checkpoint.
 - [x] Establish and verify the PostgreSQL foundation for accounts.
 - [ ] Complete unified accounts and authentication. API and browser UI verified locally; staged SMTP and live Google OAuth verification remain.
-- [ ] Implement conversations, branches, projects and synchronization.
+- [x] Verify the phase 5 conversation, branch, project and sync gate locally. Production storage and file jobs, cold offline access and richer message attachments remain outside this local checkpoint.
 - [ ] Implement AI routing, memory, scoped tools and voice.
-- [ ] Finish main workspace acceptance. Responsive layout is in place locally; dedicated loading and error checks and native window controls remain.
+- [x] Verify the phase 7 responsive web workspace. Native window controls depend on the desktop shell.
 - [ ] Build the Tauri shell and verify the Electron replacement.
 - [ ] Build and verify Quick Echo and Omarchy integrations.
 - [ ] Add mascot, themes and onboarding.
@@ -144,9 +144,9 @@ Generated summaries, automatic memory, hands-free voice and additional tools sti
 
 ## 2027-01-01 · Responsive account workspace
 
-The signed-in workspace has a collapsible library and context panel around the central chat. The header keeps the chat title and both panel controls together. At narrow widths the panels stack, with the transcript before the library; hiding a panel preserves its state.
+The signed-in workspace has a collapsible library and context panel around the central chat. The header keeps the chat title and both panel controls together. At narrow widths the library, transcript and context stack in keyboard order; hiding a panel preserves its state.
 
-The production build passed. Chromium verified the empty workspace, three-column chat, focused chat, narrow project and rename forms, branch navigation, offline transcript and queue action, and keyboard panel collapse. Dedicated loading and error checks and native window controls remain. The temporary staging portal still serves the earlier account checkpoint. Next: build the Tauri shell without retiring Electron.
+The production build passed. Chromium verified the empty workspace, three-column chat, focused chat, narrow project and rename forms, branch navigation, offline transcript and queue action, and keyboard panel collapse. The temporary staging portal still serves the earlier account checkpoint.
 
 ## 2027-01-02 · Account and transcript follow-up
 
@@ -161,3 +161,9 @@ Saved Echo replies render Markdown and highlight fenced code, with separate cont
 The context panel can summarize the included messages on request. The disclosed first provider receives only the reviewed transcript selection, without saved memories, files, project instructions or the task note. The summary is a preview. People can refresh it, or copy it into the editable task note for one reply without changing the saved chat.
 
 The production build and two-account HTTP suite passed. The local provider saw the exact selection and order, and the server rejected a stale revision, a foreign account and an attempt to attach a task note to the summary request. Chromium verified the disclosure, review and refresh, and confirmed the summary reached the reply provider only after it was added to the task note.
+
+## 2027-01-02 · Workspace loading and recovery
+
+A failed transcript load now shows a retry action instead of staying on “Loading.” A transient failure while refreshing keeps the last opened transcript and unsent draft. Echo still closes the transcript when the server denies access or can no longer find it.
+
+Chromium reproduced the stuck loading state on the previous build. The new production build passed, and Chromium verified loading, retry, refresh failure and draft preservation, alongside the existing empty, branch, offline and keyboard workspace checks. Native controls remain in the desktop phase.

@@ -33,6 +33,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const [listing, setListing] = useState<Listing | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Conversation | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const loadFailed = failedId !== null && openId === failedId;
   const [tree, setTree] = useState<{ root: string; branches: Summary[]; nextOffset: number | null } | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
@@ -80,7 +82,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       headers: { "X-Echo-Account": accountId, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
     });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(data?.error ?? "Echo couldn’t reach your conversation library.");
+    if (!response.ok) throw new Error(data?.error ?? "Echo couldn’t reach your conversation library.", { cause: response.status });
     return data as T;
   }, [accountId]);
   const projectRequest = useCallback(<T,>(path: string, init?: RequestInit) => request<T>(path, init, "projects"), [request]);
@@ -119,18 +121,23 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   useEffect(() => {
     if (!openId || !online) return;
     const controller = new AbortController();
-    request<{ conversation: Conversation }>(`/${openId}`, { signal: controller.signal })
+    request<{ conversation: Conversation }>(`/${openId}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) })
       .then(({ conversation }) => {
         if (!controller.signal.aborted) {
-          if (retained.current.size >= 16) retained.current.delete(retained.current.keys().next().value!);
+          if (!retained.current.has(openId) && retained.current.size >= 16) retained.current.delete(retained.current.keys().next().value!);
           retained.current.set(openId, conversation);
           setOpened(conversation);
+          setFailedId(null);
         }
       })
       .catch((failure: Error) => {
         if (!controller.signal.aborted) {
-          if (!(failure instanceof TypeError)) { retained.current.delete(openId); setOpened(null); setOpenId(null); }
-          setError(failure.message);
+          if (failure.cause === 401 || failure.cause === 403 || failure.cause === 404) {
+            retained.current.delete(openId);
+            setOpened(null);
+            setOpenId(null);
+            setError(failure.message);
+          } else setFailedId(openId);
         }
       });
     return () => controller.abort();
@@ -150,13 +157,17 @@ export default function Library({ accountId, modelOptions }: { accountId: string
   const branches = currentTree?.branches ?? [];
 
   function openConversation(id: string) {
-    if (openId === id) return;
+    if (openId === id) {
+      if (loadFailed && online) { setFailedId(null); setRefresh((value) => value + 1); }
+      return;
+    }
     const cached = retained.current.get(id);
     if (!online && !cached) { setError("Open this transcript when you’re back online."); return; }
     openWhenSaved.current = null;
     setCreating(false);
     setEditing(null);
     setRemoving(null);
+    setFailedId(null);
     setError("");
     setOpened(cached ?? null);
     setOpenId(id);
@@ -452,6 +463,11 @@ export default function Library({ accountId, modelOptions }: { accountId: string
     </div>
     </aside>
     <section className={`${styles.panel} ${library.transcript}`} aria-label="Conversation transcript">
+      {loadFailed && <div className={styles.section}>
+        <p className={styles.error} role="alert">{opened ? "Couldn’t refresh this conversation. The last opened version is still available here." : "Couldn’t load this conversation."}</p>
+        <div><button type="button" className={styles.secondary} disabled={!online || busy}
+          onClick={() => openConversation(failedId)}>Retry conversation</button></div>
+      </div>}
       {opened ? <>
         <span className={styles.eyebrow}>{opened.state === "deleted" ? "Recently deleted" : opened.state}</span>
         <h2>{opened.title}</h2>
@@ -561,9 +577,10 @@ export default function Library({ accountId, modelOptions }: { accountId: string
           <div><button type="button" className={styles.secondary}
             disabled={busy || !online || pendingMessage} onClick={() => void generateReply()}>Generate reply</button></div>
         </div> : <p>Account replies aren’t configured. Your message is still saved.</p>)}
-      </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2><p>{creating
-        ? "Save your message to your Echo account, then ask Echo for a reply when online."
-        : openId ? "Loading the conversation…" : "Choose a conversation to see its messages."}</p></>}
+      </> : <><h2>{creating ? "New account chat" : "Transcript"}</h2>{!loadFailed && (creating
+        ? <p>Save your message to your Echo account, then ask Echo for a reply when online.</p>
+        : openId ? <p role="status">{online ? "Loading the conversation…" : "This transcript hasn’t been opened yet. Reconnect to load it."}</p>
+        : <p>Choose a conversation to see its messages.</p>)}</>}
       {(creating || opened?.state === "active") && <form key={opened?.id ?? "new"} className={`${styles.form} ${library.composer}`} onSubmit={saveMessage}>
         <label>Message<textarea ref={messageDraft} name="message" required maxLength={64000} rows={3} /></label>
         <VoiceControls target={messageDraft} reply={opened?.messages.findLast(({ role }) => role === "assistant")?.content} disabled={busy} />
