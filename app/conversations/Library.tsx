@@ -5,7 +5,7 @@ import { readLocalChats, type ChatSession } from "../lib/local-chats";
 import styles from "../account/account.module.css";
 import library from "./library.module.css";
 import Memories, { type MemoryRef } from "./Memories";
-import ProjectLookupActivity from "./ProjectLookupActivity";
+import ChatTools from "./ChatTools";
 import Projects, { type ProjectSummary } from "./Projects";
 import ReplyContext, { defaultContext } from "./ReplyContext";
 import ReplyMarkdown from "./ReplyMarkdown";
@@ -606,7 +606,7 @@ export default function Library({ accountId, modelOptions }: { accountId: string
       <h2>Context</h2>
       {opened ? <>
         {replyProject && <p>Project: {replyProject.name}</p>}
-        <ProjectLookupActivity key={opened.id} conversationId={opened.id} online={online} refresh={refresh} request={request} />
+        <ChatTools key={opened.id} conversationId={opened.id} active={opened.state === "active"} online={online} refresh={refresh} request={request} />
         {opened.state === "active" && <Memories key={`${opened.id}:${opened.replyProjectId ?? ""}`} conversationId={opened.id}
           latestUserMessage={opened.messages.findLast(({ role }) => role === "user")}
           online={online} disabled={busy} canSelect={Boolean(replyScope && selectedModel)} selected={selectedMemories}

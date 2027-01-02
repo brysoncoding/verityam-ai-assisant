@@ -7,7 +7,7 @@ Start here when resuming. Requirements live in [MASTER_SPEC.md](MASTER_SPEC.md),
 - [x] Establish and verify the PostgreSQL foundation for accounts.
 - [ ] Complete unified accounts and authentication. API and browser UI verified locally; staged SMTP and live Google OAuth verification remain.
 - [x] Verify the phase 5 conversation, branch, project and sync gate locally. Production storage and file jobs, cold offline access and richer message attachments remain outside this local checkpoint.
-- [ ] Complete AI routing, memory, scoped tools and voice. Local provider fixtures and simulated speech pass; additional scoped tools, live provider checks and physical voice acceptance remain.
+- [ ] Complete AI routing, memory, scoped tools and voice. Local model and voice checks and live Wikipedia research pass. Live model credentials, physical voice acceptance, and broader coding, desktop and connected productivity tools remain.
 - [x] Verify the phase 7 responsive web workspace. Native window controls depend on the desktop shell.
 - [ ] Build the Tauri shell and verify the Electron replacement.
 - [ ] Build and verify Quick Echo and Omarchy integrations.
@@ -197,3 +197,9 @@ The production build, repeat migration and two-account HTTP suite passed. Chromi
 Voice controls can clear a completed, unsaved transcript after one minute. The browser stores the preference only. Closing the controls, hiding the tab and leaving the chat still discard the preview in either mode. Recognition listens for a single turn and still requires an explicit start.
 
 The production build passed. Chromium with simulated speech verified no expiry timer in the default mode, a one-minute timer in the stricter mode, an unchanged typed draft after expiry, and preference persistence without activating the microphone. The existing simulated dictation, playback and interruption checks also passed. Physical speech acceptance remains open.
+
+## 2027-01-02 · Scoped Wikipedia research
+
+An active account chat can search English Wikipedia from Context. Only the terms entered in the form leave Echo, and only when the user submits it. Article links and descriptions stay in the panel and are never added to a model request. Tool activity and account export record the outcome and result count without retaining the terms or articles.
+
+The production build and repeat migration passed. The two-account suite checked unauthorized and invalid requests, found the real Tide article, verified branch and account isolation, and confirmed the transcript and revision were unchanged. Chromium verified real results, zero matches, a recoverable connectivity error, and audit persistence after reload. Live model keys and a device with on-device speech remain necessary for acceptance; account replies do not enable legacy Gmail, Calendar or shell tools.

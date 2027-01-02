@@ -49,6 +49,14 @@ Run `PORT=53004 node tests/fixtures/groq.mjs` as a local fixture. Start the disp
 
 To verify both providers, also start the disposable app with `ECHO_ACCOUNT_OPENAI_API_KEY=local-fixture` and `ECHO_ACCOUNT_OPENAI_BASE_URL=http://127.0.0.1:53004/v1`, then add `ECHO_TEST_MODEL_ROUTING=1` to the suite. It checks task routing, provider disclosure, successful fallback after a retryable failure, no fallback for manual requests or partial output, and saved model attribution. Neither fixture endpoint contacts a real provider. Leave both base URL overrides unset for live checks and use approved staging credentials.
 
+For live routing acceptance, use a disposable account with synthetic chat and project data. Verify one manual reply per provider, then an Auto reply for each task choice. Check that the displayed provider list matches the staged setup and that the completed reply retains its actual provider and model after reload. Check Stop during a stream and confirm it leaves the original user message intact. Keep deliberate outage and partial-response tests on the fixtures.
+
+## Verify Wikipedia research
+
+Run the conversation suite with `ECHO_TEST_WIKIPEDIA=1` to add one live Wikipedia search for the public term `tide`. The test checks that the returned links stay on Wikipedia, the audit entry contains no search text, only that chat’s owner can see it, and the transcript is unchanged. Without the flag the suite still checks unauthorized access and input validation and makes no outgoing Wikipedia request.
+
 ## Verify on-device voice
 
 On HTTPS with an on-device recognition language pack and a local playback voice installed, open a signed-in draft. Confirm opening the page and expanding Voice controls do not ask for the microphone. Start dictation, speak, check the visible listening state and live preview, then stop. The preview must stay out of the draft until you add it, and the account must not receive it until you save the message. Deny permission in a second session and confirm typing still works. Check playback speed and voice, stop playback, then start dictating while reading aloud to verify playback stops. Close the controls, hide the tab, and switch chats while listening to verify recognition aborts in each case. A simulated speech API verifies the app’s state transitions; it cannot verify a physical microphone, language pack, or speaker.
+
+Leave a typed note in the composer and select **Clear after 1 minute** under **Unsaved transcript**. Dictate and stop without adding the preview. After one minute only the preview should disappear. Reload and confirm the browser remembers the setting without activating the microphone.

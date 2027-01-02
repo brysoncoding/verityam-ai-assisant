@@ -30,6 +30,8 @@ export async function GET(request: Request) {
     ["projectLookups", `SELECT id, conversation_id AS "conversationId", project_id AS "projectId", reply_id AS "replyId",
       matches, created_at AS "createdAt" FROM echo_project_lookup
       WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 50`],
+    ["wikipediaLookups", `SELECT id, conversation_id AS "conversationId", outcome, matches, created_at AS "createdAt"
+      FROM echo_wikipedia_lookup WHERE owner_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT 50`],
   ];
   const acquired = await database.connect().catch(() => null);
   if (!acquired) return privateJson({ error: "Echo couldn’t start the library export." }, 503);

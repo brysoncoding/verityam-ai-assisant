@@ -236,6 +236,30 @@ assert.deepEqual(foreignLibrary.conversations, []);
 assert.deepEqual(foreignLibrary.projects.map(({ id }) => id), [foreignProjectId]);
 assert.deepEqual(foreignLibrary.memories.map(({ id }) => id), [foreignMemory.id]);
 
+const searchWikipedia = (body, cookie = alice, chat = id) => request(`/api/conversation-research/${chat}`, { method: "POST", body, cookie });
+const topic = { query: "tide" };
+assert.equal((await searchWikipedia(topic, "")).status, 401);
+assert.equal((await searchWikipedia(topic, bob)).status, 404);
+assert.equal((await searchWikipedia({ ...topic, url: "https://example.test/" })).status, 400);
+assert.equal((await searchWikipedia({ query: "  x  " })).status, 400);
+const toolActivity = async (chat, cookie = alice) => (await request(`${root}/${chat}/activity`, { cookie })).json();
+assert.deepEqual((await toolActivity(id)).searches, []);
+if (process.env.ECHO_TEST_WIKIPEDIA === "1") {
+  const beforeSearch = await branch(id);
+  const response = await searchWikipedia(topic);
+  assert.equal(response.status, 200, "public Wikipedia search");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const { results } = await response.json();
+  assert.ok(results.some(({ title, url }) => title === "Tide" && url === "https://en.wikipedia.org/?curid=30718"));
+  assert.ok(results.length <= 5 && results.every(({ url }) => new URL(url).origin === "https://en.wikipedia.org"));
+  const { searches: [entry] } = await toolActivity(id);
+  assert.deepEqual({ ...entry, id: null, createdAt: null }, { id: null, createdAt: null, outcome: "completed", matches: results.length });
+  assert.deepEqual((await toolActivity(branchId)).searches, []);
+  assert.equal((await request(`${detail}/activity`, { cookie: bob })).status, 404);
+  assert.deepEqual(await branch(id), beforeSearch);
+  assert.deepEqual((await (await request(libraryExport, { cookie: alice })).json()).wikipediaLookups, [{ ...entry, conversationId: id }]);
+}
+
 const feedback = { revision: (await branch(id)).revision, writeId: randomUUID(), replyFeedback: { messageId: reply.id, rating: "helpful" } };
 assert.equal((await request(detail, { method: "PATCH", cookie: bob, body: feedback })).status, 404);
 assert.equal((await change({ ...feedback, revision: feedback.revision - 1 })).status, 409);

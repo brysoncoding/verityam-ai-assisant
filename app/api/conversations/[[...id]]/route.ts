@@ -88,10 +88,14 @@ async function handle(request: Request, segments: string[] | undefined) {
       FROM echo_conversation WHERE owner_id = $1 AND id = $2`, [owner, id]);
     if (!conversation) return json({ error: "Conversation not found." }, 404);
     if (operation === "activity") {
-      const { rows } = await database.query(`SELECT lookup.id, lookup.matches, lookup.created_at AS "createdAt", project.name AS "projectName"
-        FROM echo_project_lookup AS lookup JOIN echo_project AS project ON project.owner_id = lookup.owner_id AND project.id = lookup.project_id
-        WHERE lookup.owner_id = $1 AND lookup.conversation_id = $2 ORDER BY lookup.created_at DESC, lookup.id DESC LIMIT 20`, [owner, id]);
-      return json({ lookups: rows });
+      const [{ rows: lookups }, { rows: searches }] = await Promise.all([
+        database.query(`SELECT lookup.id, lookup.matches, lookup.created_at AS "createdAt", project.name AS "projectName"
+          FROM echo_project_lookup AS lookup JOIN echo_project AS project ON project.owner_id = lookup.owner_id AND project.id = lookup.project_id
+          WHERE lookup.owner_id = $1 AND lookup.conversation_id = $2 ORDER BY lookup.created_at DESC, lookup.id DESC LIMIT 20`, [owner, id]),
+        database.query(`SELECT id, outcome, matches, created_at AS "createdAt" FROM echo_wikipedia_lookup
+          WHERE owner_id = $1 AND conversation_id = $2 ORDER BY created_at DESC, id DESC LIMIT 20`, [owner, id]),
+      ]);
+      return json({ lookups, searches });
     }
     if (operation === "branches") {
       const page = listQuery.shape.offset.safeParse(url.searchParams.get("offset") ?? 0);
