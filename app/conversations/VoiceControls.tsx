@@ -5,7 +5,7 @@ import styles from "../account/account.module.css";
 import library from "./library.module.css";
 
 type Recognition = EventTarget & {
-  processLocally: boolean; lang: string; interimResults: boolean;
+  processLocally: boolean; lang: string; interimResults: boolean; continuous: boolean;
   start(): void; stop(): void; abort(): void;
   onstart: (() => void) | null; onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
@@ -14,6 +14,7 @@ type Recognition = EventTarget & {
 type Pack = "available" | "downloadable" | "downloading" | "unavailable";
 type PackOptions = { langs: string[]; processLocally: true };
 type RecognitionAPI = { new (): Recognition; available?(options: PackOptions): Promise<Pack>; install?(options: PackOptions): Promise<boolean> };
+const retentionKey = "echo.dictationPreviewExpires";
 
 export default function VoiceControls({ target, reply, disabled }: {
   target: RefObject<HTMLTextAreaElement | null>; reply?: string; disabled: boolean;
@@ -29,6 +30,7 @@ export default function VoiceControls({ target, reply, disabled }: {
   const [speaking, setSpeaking] = useState(false);
   const [live, setLive] = useState("");
   const [transcript, setTranscript] = useState("");
+  const [expires, setExpires] = useState(false);
   const [notice, setNotice] = useState("");
   const recognition = useRef<Recognition | null>(null);
   const playback = useRef<SpeechSynthesisUtterance | null>(null);
@@ -58,6 +60,7 @@ export default function VoiceControls({ target, reply, disabled }: {
 
   useEffect(() => {
     const browser = window as Window & { SpeechRecognition?: RecognitionAPI; webkitSpeechRecognition?: RecognitionAPI };
+    try { setExpires(localStorage.getItem(retentionKey) === "true"); } catch { /* Storage is optional. */ }
     recognitionAPI.current = browser.SpeechRecognition ?? browser.webkitSpeechRecognition ?? null;
     setSupportsDictation(Boolean(recognitionAPI.current && "processLocally" in recognitionAPI.current.prototype));
     const synth = window.speechSynthesis;
@@ -85,6 +88,15 @@ export default function VoiceControls({ target, reply, disabled }: {
     return () => { current = false; };
   }, [open, pack, supportsDictation]);
 
+  useEffect(() => {
+    if (!expires || capture !== "idle" || !transcript) return;
+    const timer = window.setTimeout(() => {
+      setTranscript("");
+      setNotice("The unsaved transcript expired. Your message draft is unchanged.");
+    }, 60_000);
+    return () => window.clearTimeout(timer);
+  }, [capture, expires, transcript]);
+
   async function installPack() {
     if (installing || !recognitionAPI.current?.install) return;
     setInstalling(true);
@@ -107,6 +119,7 @@ export default function VoiceControls({ target, reply, disabled }: {
     input.processLocally = true;
     input.lang = navigator.language || "en-US";
     input.interimResults = true;
+    input.continuous = false;
     recognition.current = input;
     setCapture("starting");
     setLive("");
@@ -163,6 +176,18 @@ export default function VoiceControls({ target, reply, disabled }: {
     }}>{open ? "Close voice controls" : "Voice controls"}</button></div>
     {open && <>
       <p>Voice runs on this device. Echo doesn’t store audio or send a transcript until you add it to the message and save it.</p>
+      {supportsDictation && pack !== "unavailable" && <>
+        <label className={library.filter}>Unsaved transcript <select name="transcriptRetention" value={expires ? "minute" : "panel"}
+          disabled={capture !== "idle"} onChange={(event) => {
+            const next = event.target.value === "minute";
+            setExpires(next);
+            try { localStorage.setItem(retentionKey, String(next)); } catch { /* Keep the choice for this visit. */ }
+          }}>
+          <option value="panel">Until controls close</option>
+          <option value="minute">Clear after 1 minute</option>
+        </select></label>
+        <p>This setting stays in this browser. Closing the controls or leaving the chat always clears the preview.</p>
+      </>}
       <div className={library.actions}>
         {supportsDictation && pack !== "unavailable" ? capture === "idle" ? (pack === "downloadable" || pack === "downloading") && recognitionAPI.current?.install
           ? <button type="button" className={styles.secondary} disabled={disabled || installing} onClick={() => void installPack()}>{installing ? "Installing dictation…" : "Download on-device dictation"}</button>

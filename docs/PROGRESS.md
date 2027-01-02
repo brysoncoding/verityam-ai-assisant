@@ -191,3 +191,9 @@ The production build, repeat migration and two-account/provider suite passed. Th
 Suggest memories starts off. When enabled, the browser can recognize a narrow set of explicit preferences for reply format, units and time formats in the latest user message. Suggestions can fill an empty, editable draft. Echo saves the note only after Remember and still requires separate selection to share a saved memory with a model. The account stores and exports the toggle, not unsaved suggestions.
 
 The production build, repeat migration and two-account HTTP suite passed. Chromium checked the default and opt-in states, refused to replace an existing draft, rejected an eligible phrase followed by unrelated text, preserved the setting after reload and saved only the edited note after confirmation.
+
+## 2027-01-02 · Dictation preview retention
+
+Voice controls can clear a completed, unsaved transcript after one minute. The browser stores the preference only. Closing the controls, hiding the tab and leaving the chat still discard the preview in either mode. Recognition listens for a single turn and still requires an explicit start.
+
+The production build passed. Chromium with simulated speech verified no expiry timer in the default mode, a one-minute timer in the stricter mode, an unchanged typed draft after expiry, and preference persistence without activating the microphone. The existing simulated dictation, playback and interruption checks also passed. Physical speech acceptance remains open.
