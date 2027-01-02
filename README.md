@@ -1,1 +1,1 @@
-# verity-ai-assisant
+Echo Assistant
