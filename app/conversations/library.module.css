@@ -24,10 +24,19 @@
 .results, .messages { display: grid; gap: 8px; list-style: none; }
 .results button { width: 100%; display: block; text-align: left; overflow-wrap: anywhere; }
 .results button[aria-pressed="true"] { border-color: #91d9f4; background: #173846; }
-.messages li { border-top: 1px solid #2b4253; padding-top: 12px; }
+.messages > li { border-top: 1px solid #2b4253; padding-top: 12px; }
 .messages p, .replyText { margin-top: 4px; white-space: pre-wrap; }
 .transcript .messages > [data-role] { border: 1px solid #2b4253; padding: 12px; border-radius: 12px; background: #0b1520; }
 .transcript .messages > [data-role="user"] { border-color: #3668ae; background: #142e55; margin-left: clamp(0px, 5%, 28px); }
+.markdown { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.markdown p { white-space: normal; }
+.markdown :is(ol, ul) { padding-inline-start: 1.5em; }
+.markdown a { color: #9de0fa; text-decoration: underline; }
+.markdown blockquote { border-inline-start: 2px solid #518fac; padding-inline-start: 12px; }
+.codeBlock { min-width: 0; border: 1px solid #385262; border-radius: 8px; background: #0d1117; }
+.codeBlock button { margin-inline-start: 12px; }
+.codeBlock pre { overflow-x: auto; padding: 0 12px 12px; font: 13px/1.6 ui-monospace, monospace; }
+.codeBlock pre code { display: block; padding: 0; }
 .contextTurns { max-height: 18rem; overflow: auto; }
 .contextTurns select { margin-top: 5px; }
 .projects { grid-column: 1 / -1; }

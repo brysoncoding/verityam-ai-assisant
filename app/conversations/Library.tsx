@@ -8,6 +8,7 @@ import Memories, { type MemoryRef } from "./Memories";
 import ProjectLookupActivity from "./ProjectLookupActivity";
 import Projects, { type ProjectSummary } from "./Projects";
 import ReplyContext, { defaultContext } from "./ReplyContext";
+import ReplyMarkdown from "./ReplyMarkdown";
 import { useConversationOutbox } from "./useConversationOutbox";
 import VoiceControls from "./VoiceControls";
 
@@ -495,7 +496,8 @@ export default function Library({ accountId, modelOptions }: { accountId: string
         </>}
         {opened.messages.length ? <ol className={library.messages} aria-label="Messages">
           {opened.messages.map((message, index) => <li key={message.id} data-role={message.role}>
-            <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span><p>{message.content}</p>
+            <span className={styles.eyebrow}>{message.role === "user" ? "You" : "Echo"}</span>
+            {message.role === "assistant" ? <ReplyMarkdown content={message.content} copy={copyMessage} /> : <p>{message.content}</p>}
             {message.generatedBy && <span className={styles.eyebrow}>{message.generatedBy.provider} · {message.generatedBy.model}</span>}
             {!!message.sources?.length && <div className={library.actions} aria-label="Project files provided with this reply">
               <span className={styles.eyebrow}>Project sources</span>
